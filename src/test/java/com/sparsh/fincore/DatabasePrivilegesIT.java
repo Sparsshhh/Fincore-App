@@ -102,7 +102,25 @@ class DatabasePrivilegesIT extends AbstractIntegrationTest {
         for (String table : new String[]{"users", "wallets", "transactions", "ledger_entries", "audit_logs"}) {
             assertThat(appJdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isPositive();
         }
-        appJdbc.update("UPDATE wallets SET updated_at = updated_at WHERE type = 'SYSTEM'");
+        appJdbc.update("UPDATE wallets SET balance = balance WHERE type = 'SYSTEM'");
         appJdbc.update("UPDATE transactions SET failure_reason = failure_reason WHERE 1 = 0");
+    }
+
+    @Test
+    void theServiceCanUpdateOnlyTheColumnsTheCodeChanges() throws Exception {
+        someHistory();
+
+        assertDenied("UPDATE wallets SET user_id = user_id + 1");
+        assertDenied("UPDATE wallets SET currency = 'USD'");
+        assertDenied("UPDATE transactions SET amount = 1");
+        assertDenied("UPDATE transactions SET initiated_by = initiated_by + 1");
+        assertDenied("UPDATE users SET role = 'ADMIN'");
+        assertDenied("UPDATE users SET password_hash = 'x'");
+        assertDenied("UPDATE users SET email = 'x@example.com'");
+
+        // ...while the columns it does change still work (the suite proves this too: every movement updates them).
+        appJdbc.update("UPDATE users SET status = status WHERE 1 = 0");
+        appJdbc.update("UPDATE wallets SET balance = balance WHERE 1 = 0");
+        appJdbc.update("UPDATE transactions SET status = status WHERE 1 = 0");
     }
 }

@@ -21,16 +21,16 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, updatable = false)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash", nullable = false, updatable = false)
     private String passwordHash;
 
     // VARCHAR plus CHECK in the schema, so force VARCHAR (Hibernate would otherwise pick a native MySQL enum).
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(nullable = false)
+    @Column(nullable = false, updatable = false)
     private UserRole role;
 
     @Enumerated(EnumType.STRING)
@@ -59,6 +59,11 @@ public class User {
     /** A new, active, ordinary user. The email is lowercased here so it is always stored that way. */
     public static User register(String email, String passwordHash, Instant now) {
         return new User(Emails.normalize(email), passwordHash, UserRole.USER, UserStatus.ACTIVE, now);
+    }
+
+    /** The one change the service may make to a user row (the database grants UPDATE on this column only). */
+    public void changeStatus(UserStatus newStatus) {
+        this.status = newStatus;
     }
 
     public Long getId() {

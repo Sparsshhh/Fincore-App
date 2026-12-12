@@ -8,7 +8,7 @@ A digital wallet backend built on a **double-entry ledger**. Users register, hol
 
 Java 21, Spring Boot, MySQL 8. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 404 backend tests pass on Java 21: 101 unit tests and 303 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 409 backend tests pass on Java 21: 101 unit tests and 308 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Screenshots
 
@@ -84,7 +84,7 @@ Then open **http://localhost:8080** for the web app: create an account, add mone
 - Health: `curl localhost:8080/actuator/health`
 - Stop: `docker compose down`. Wipe the data too: `docker compose down -v`.
 - If port 3306 is already in use (for example you run MySQL locally), put `FINCORE_MYSQL_PORT=3307` in `.env`.
-- **Two database accounts.** On the first start MySQL creates an *owner* account (`fincore_owner`, used only while the schema is migrated at startup) and an *application* account (`fincore_app`, used by the running service). The application account can read and add ledger and audit rows but can never update or delete them, and cannot change the schema (decision 0031). The accounts are created only when the data volume is first created: if you have an older volume from before this change, run `docker compose down -v` once (this deletes the data) and start again.
+- **Two database accounts.** On the first start MySQL creates an *owner* account (`fincore_owner`, used only while the schema is migrated at startup) and an *application* account (`fincore_app`, used by the running service). The application account can read and add ledger and audit rows but can never update or delete them, can update only a few named columns elsewhere (a balance, a status), and cannot change the schema (decisions 0031 and 0047). The accounts are created only when the data volume is first created: if you have an older volume from before this change, run `docker compose down -v` once (this deletes the data) and start again.
 
 ### Try it from the command line
 
@@ -162,6 +162,8 @@ All paths start with `/api/v1`. Every error has the same JSON shape: `code`, `me
 | `GET /transactions` | Own history, newest first, continued with a `cursor`; filter by `type`, `status`, `from`, `to` | User |
 | `GET /transactions/{id}` | One transaction, only if you are a party to it | User |
 | `GET /admin/users`, `/admin/transactions`, `/admin/audit-logs` | Read-only views (these keep `page` and `size`) | Admin |
+| `PUT /admin/users/{id}/status` | Set a user to ACTIVE, LOCKED or DISABLED (audited; not yourself, admins or the system user) | Admin |
+| `POST /admin/login-lockouts/clear` | End the login lockout for an email (audited) | Admin |
 | `GET /actuator/health` | Health check | Public |
 | `GET /actuator/prometheus`, `/actuator/metrics` | Metrics for monitoring | Admin |
 
@@ -320,7 +322,7 @@ com.sparsh.fincore
 ├── transfer   all money movement, history, idempotency
 ├── ledger     ledger entries, the five checks, the reconciliation job
 ├── audit      append-only audit trail
-├── admin      read-only admin views
+├── admin      admin views, and two audited operator actions
 └── common     error model, handler, cursor, money formatting, metrics, current-user helper
 frontend/                         the web app: React + TypeScript + Vite (src/api.ts is the one API client)
 src/main/resources/db/migration   V1 to V6: the schema, versioned (Hibernate only validates it)
@@ -353,7 +355,7 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 **Not verified:** the new Compose `migrate` service (decision 0045) was checked with `docker compose config` and by running the same two steps with `scripts/run-local.sh`, but the app image was not built with it here (the build needs Maven Central from inside Docker), so its first real run is the CI image build and your first `docker compose up --build`.
 
-**Verified by running it:** all 404 backend tests and 50 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
+**Verified by running it:** all 409 backend tests and 50 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
 
 **Not verified:**
 - **The multi-stage `Dockerfile` build has not succeeded on the machine this was developed on.** Its first stage downloads Maven dependencies inside the container, and that network intercepts HTTPS, so Maven could not reach Maven Central. The stack above was verified by building the runtime stage from a jar built locally. On a normal network `docker compose up --build` should work, and the CI workflow builds the image on a clean runner, but that has not run yet.
