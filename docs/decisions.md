@@ -246,13 +246,14 @@ The first redesign (decision 0039) was minimal but looked like any wallet app: w
 
 ## 0044 The code is on GitHub
 - Public repository `Sparsshhh/Fincore-App`, one commit author, a personal noreply address (the owner's office identity is never used for this project). MIT licence. The CI workflow (web app tests and build, `mvn verify` with Testcontainers, Docker image build) ran green on its first two runs. Dependabot opens weekly update pull requests for Maven, npm, GitHub Actions and Docker.
-- Not done: Actions are still referenced by tag, not commit SHA; no release tag; the image is built in CI but not published.
+- The three Actions are pinned to commit SHAs (checkout 4.4.0, setup-node 4.4.0, setup-java 4.9.1; the last one is a deprecated major, and Dependabot will propose the newer one). `SECURITY.md` says to report vulnerabilities through GitHub's private reporting. Tagged `v1.0.0`.
+- Not done: the image is built in CI but not published.
 
 ## 0012 Accepted gaps, recorded on purpose
 - Registration reveals whether an email exists (409 `EMAIL_TAKEN`, and it is faster than a real registration). Login does not.
 - The audit log records the connection address. Behind a proxy that is the proxy's address; fixing it needs `server.forward-headers-strategy` and a trusted-proxy list, otherwise clients can spoof the value.
 - Every deposit and withdrawal queued on the single system wallet row, so one client looping deposits could make others hit the 5-second lock timeout (503). **Closed by decisions 0032 (rate limits) and 0034 (16 shards)**: a looping client now only shares a shard with about one user in 16, and is rate limited.
-- GitHub Actions are referenced by tag, not by commit SHA.
+- GitHub Actions were referenced by tag. **Closed by decision 0044**: pinned to commit SHAs.
 - Dependency scanning: **Dependabot is on since decision 0044** (weekly pull requests for Maven, npm, Actions and Docker). Still open: pin the MySQL image to a minor version.
 - The reconciliation job is guarded by a MySQL advisory lock, so it is safe if the service is scaled out (decision 0025). The hot system-wallet row was not; it is sharded now (decision 0034).
 - The user status check in `MovementService` is a plain read just before the movement transaction. **Closed for the initiator by decision 0033** (re-read under the wallet lock); a receiver locked in the last few milliseconds before the commit can still receive one credit.
