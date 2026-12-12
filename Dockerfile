@@ -22,7 +22,7 @@ COPY --from=web /web/dist ./frontend/dist
 RUN mvn -B -q -DskipTests package
 
 # ---- Stage 2: the runtime image ----
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 # The JVM, the database connection and the logs all run in UTC.
 ENV TZ=UTC
 # Never run as root.
