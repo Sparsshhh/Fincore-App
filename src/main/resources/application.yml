@@ -23,7 +23,9 @@ spring:
         jdbc:
           time_zone: UTC
   flyway:
-    enabled: true                      # migrations run at startup, before validation
+    # Migrations run at startup, before validation, unless FINCORE_FLYWAY_ENABLED=false: then a separate run with
+    # fincore.migrate-only=true does it, and this service never holds the owner password (decision 0045).
+    enabled: ${FINCORE_FLYWAY_ENABLED:true}
     # Decision 0031. Flyway may use a more powerful database user than the running service. Set both
     # FINCORE_MIGRATION_* variables to use a separate "owner" account. Left unset, the same account is used for
     # both (convenient on a laptop, but the application can then edit the ledger).

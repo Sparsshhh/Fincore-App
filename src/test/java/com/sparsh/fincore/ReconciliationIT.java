@@ -89,6 +89,39 @@ class ReconciliationIT extends AbstractIntegrationTest {
         assertThat(job.run().clean()).isTrue();
     }
 
+    // --- the numbers an operator alerts on (decision 0045) ---
+
+    private double gauge(String name) {
+        var g = meters.find(name).gauge();
+        return g == null ? Double.NaN : g.value();
+    }
+
+    @Test
+    void aCleanRun_publishesZeroFailingChecks_andWhenItFinished() {
+        double before = counterValue("fincore.reconciliation.runs", "outcome", "clean");   // the registry spans all tests
+
+        job.run();
+
+        assertThat(gauge("fincore.reconciliation.mismatched.checks")).isZero();
+        assertThat(gauge("fincore.reconciliation.last.run.epoch.seconds")).isGreaterThan(1_700_000_000d);
+        assertThat(counterValue("fincore.reconciliation.runs", "outcome", "clean")).isEqualTo(before + 1);
+    }
+
+    @Test
+    void aMismatch_publishesTheNumberOfFailingChecks_andCountsAMismatchRun() {
+        double before = counterValue("fincore.reconciliation.runs", "outcome", "mismatch");
+        jdbc.update("UPDATE wallets SET balance = balance + 5 WHERE id = ?", walletIdOf("alice@example.com"));
+
+        job.run();
+
+        assertThat(gauge("fincore.reconciliation.mismatched.checks")).isEqualTo(2);   // R1 and R2
+        assertThat(counterValue("fincore.reconciliation.runs", "outcome", "mismatch")).isEqualTo(before + 1);
+        // The books balancing again clears it: the gauge is "now", not "ever".
+        jdbc.update("UPDATE wallets SET balance = balance - 5 WHERE id = ?", walletIdOf("alice@example.com"));
+        job.run();
+        assertThat(gauge("fincore.reconciliation.mismatched.checks")).isZero();
+    }
+
     // --- planted corruption, one at a time (the design's table) ---
 
     @Test

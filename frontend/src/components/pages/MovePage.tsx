@@ -104,12 +104,13 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
     setError(null);
     try {
       const value = amount.trim();
+      const scope = [session.email, mode, receiver.trim().toLowerCase(), value, remarks.trim()].join('|');
       const call =
         mode === 'send'
-          ? api.transfer(session.token, receiver.trim(), value, key.current(), remarks)
+          ? api.transfer(session.token, receiver.trim(), value, key.current(scope), remarks)
           : mode === 'add'
-            ? api.deposit(session.token, value, key.current(), remarks)
-            : api.withdraw(session.token, value, key.current(), remarks);
+            ? api.deposit(session.token, value, key.current(scope), remarks)
+            : api.withdraw(session.token, value, key.current(scope), remarks);
       const transaction = await authed(call);
       key.reset();
       setResult(transaction);

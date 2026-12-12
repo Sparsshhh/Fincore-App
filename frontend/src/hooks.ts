@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, newIdempotencyKey, type CursorPage } from './api';
+import { forgetKey, keyFor } from './retryKey';
 import { ROUTES, type Route } from './session';
 
 /**
@@ -97,13 +98,12 @@ export function useCursorList<T>(load: (cursor: string | null) => Promise<Cursor
  * The same key is reused when the user retries after a network failure, a 5xx or a 429, because the first attempt
  * may have gone through: the server then answers with the stored result instead of moving the money twice.
  * A new key is made once the server has given a definite answer, or when the user changes what they are sending.
+ * The key is kept per tab (retryKey.ts), so it also survives leaving the page and coming back to retry.
  */
 export function useIdempotencyKey() {
-  const key = useRef<string | null>(null);
   return {
-    current: (): string => (key.current ??= newIdempotencyKey()),
-    reset: (): void => {
-      key.current = null;
-    },
+    /** `scope` describes the payment (who, what, how much, which note); the same scope gets the same key. */
+    current: (scope: string): string => keyFor(sessionStorage, scope, newIdempotencyKey),
+    reset: (): void => forgetKey(sessionStorage),
   };
 }

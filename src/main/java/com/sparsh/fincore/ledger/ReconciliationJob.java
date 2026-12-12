@@ -2,10 +2,12 @@ package com.sparsh.fincore.ledger;
 
 import com.sparsh.fincore.audit.AuditAction;
 import com.sparsh.fincore.audit.AuditService;
+import com.sparsh.fincore.common.FincoreMetrics;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -49,11 +51,16 @@ public class ReconciliationJob {
     private final ReconciliationRepository checks;
     private final AuditService audit;
     private final DataSource dataSource;
+    private final FincoreMetrics metrics;
+    private final Clock clock;
 
-    public ReconciliationJob(ReconciliationRepository checks, AuditService audit, DataSource dataSource) {
+    public ReconciliationJob(ReconciliationRepository checks, AuditService audit, DataSource dataSource,
+                             FincoreMetrics metrics, Clock clock) {
         this.checks = checks;
         this.audit = audit;
         this.dataSource = dataSource;
+        this.metrics = metrics;
+        this.clock = clock;
     }
 
     /** Scheduled nightly in UTC, and called directly by tests. The cron can be overridden by configuration. */
@@ -63,15 +70,23 @@ public class ReconciliationJob {
             // The lock belongs to this one connection, so the same connection must release it.
             if (!tryLock(lockConnection)) {
                 log.info("Reconciliation skipped: another instance is running it");
+                metrics.reconciliationRun("skipped");
                 return new Result(true, List.of());
             }
             try {
-                return runChecks();
+                Result result = runChecks();
+                // Published for monitoring (decision 0045): a log line nobody reads is not an alert.
+                metrics.reconciliationFinished(result.mismatches().size(), clock.instant().getEpochSecond());
+                metrics.reconciliationRun(result.clean() ? "clean" : "mismatch");
+                return result;
             } finally {
                 unlock(lockConnection);
             }
-        } catch (SQLException e) {
-            throw new IllegalStateException("Reconciliation could not take its lock", e);
+        } catch (SQLException | RuntimeException e) {
+            // A run that could not finish must be visible too: silence would look the same as "all clear".
+            metrics.reconciliationRun("error");
+            log.error("RECONCILIATION FAILED TO RUN", e);
+            throw e instanceof RuntimeException r ? r : new IllegalStateException("Reconciliation could not take its lock", e);
         }
     }
 

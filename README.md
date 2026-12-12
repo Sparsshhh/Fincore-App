@@ -8,7 +8,7 @@ A digital wallet backend built on a **double-entry ledger**. Users register, hol
 
 Java 21, Spring Boot, MySQL 8. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 400 backend tests pass on Java 21: 101 unit tests and 299 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 403 backend tests pass on Java 21: 101 unit tests and 302 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Screenshots
 
@@ -205,6 +205,23 @@ request → security filter (JWT) → controller → MovementService      (no tr
 - **Two kinds of failure.** A business rejection (insufficient balance) is stored as a `FAILED` transaction with no ledger entries, and replaying the key returns the same rejection. A technical error rolls everything back, stores nothing, and the same key is safe to retry.
 - **Three layers of protection.** Service rules, then database constraints (balance never negative, one debit and one credit per transaction, unique keys), then a **nightly reconciliation job** that re-checks the books and reports anything the first two missed.
 
+### Alerting on the nightly check (decision 0045)
+The job publishes three numbers at `/actuator/prometheus` (admin only). Example Prometheus alert rules:
+
+```yaml
+- alert: FinCoreBooksDoNotBalance
+  expr: fincore_reconciliation_mismatched_checks > 0
+  labels: {severity: page}
+- alert: FinCoreReconciliationDidNotRun
+  expr: time() - fincore_reconciliation_last_run_epoch_seconds > 26 * 3600
+  labels: {severity: page}
+- alert: FinCoreReconciliationFailed
+  expr: increase(fincore_reconciliation_runs_total{outcome="error"}[1d]) > 0
+  labels: {severity: page}
+```
+
+Nothing sends these by itself: you need a Prometheus and an alert route. The gauges are set when a run finishes, so right after a restart they are empty until the next run.
+
 ### The reconciliation job
 
 Every night at 02:00 UTC it runs five read-only checks: **R1** every wallet balance equals its newest ledger entry; **R2** it also equals credits minus debits; **R3** the whole ledger sums to zero; **R4** a completed transaction has exactly two entries and any other has none; **R5** entries sit on the right wallets with the right amount. A mismatch is logged as an ERROR with the offending ids and written to the audit log. **It never repairs anything**: a mismatch means a bug, and the fix is a code change and a reviewed correcting transaction. A MySQL advisory lock makes it safe if several instances run.
@@ -322,7 +339,8 @@ Everything secret or environment-specific comes from environment variables. The 
 | Variable | Meaning |
 |---|---|
 | `FINCORE_DB_PASSWORD`, `FINCORE_MIGRATION_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Database passwords (no defaults). The application and migration accounts are different (decision 0031) |
-| `FINCORE_MIGRATION_USER` | The account that migrates the schema at startup. Leave unset on a laptop with one database account (the app then uses one account for both, without the ledger protection) |
+| `FINCORE_MIGRATION_USER` | The account that migrates the schema. Only the one-shot `migrate` step gets it (decision 0045); the running service does not. Leave unset on a laptop with one database account (the app then uses one account for both, without the ledger protection) |
+| `FINCORE_FLYWAY_ENABLED` | `false` for the service that answers requests, so it never migrates and never needs the owner password. Compose and `run-local.sh` set it for you |
 | `FINCORE_DEMO_DEPOSITS_ENABLED` | `true` turns on the money-from-nothing demo deposit endpoint. Default `false` |
 | `FINCORE_JWT_SECRET` | Token signing key, at least 32 random bytes (no default) |
 | `FINCORE_DB_URL`, `FINCORE_DB_USER` | Database location and the application's account (defaults for local development) |
@@ -333,7 +351,9 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 ## What is and is not verified
 
-**Verified by running it:** all 400 backend tests and 47 web app tests; the full Docker Compose stack (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the current jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
+**Not verified:** the new Compose `migrate` service (decision 0045) was checked with `docker compose config` and by running the same two steps with `scripts/run-local.sh`, but the app image was not built with it here (the build needs Maven Central from inside Docker), so its first real run is the CI image build and your first `docker compose up --build`.
+
+**Verified by running it:** all 403 backend tests and 50 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
 
 **Not verified:**
 - **The multi-stage `Dockerfile` build has not succeeded on the machine this was developed on.** Its first stage downloads Maven dependencies inside the container, and that network intercepts HTTPS, so Maven could not reach Maven Central. The stack above was verified by building the runtime stage from a jar built locally. On a normal network `docker compose up --build` should work, and the CI workflow builds the image on a clean runner, but that has not run yet.

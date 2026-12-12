@@ -28,18 +28,39 @@ services:
       timeout: 5s
       retries: 20
 
-  app:
+  # Decision 0045. A one-shot container that migrates the schema and exits. It is the only place that holds the owner
+  # password, so the running service below never has it. The JWT secret here is a placeholder: this run signs nothing.
+  migrate:
     build: .
+    image: fincore-app
     depends_on:
       mysql:
-        condition: service_healthy   # the app waits for the database; Flyway then migrates it at startup
+        condition: service_healthy
+    command: ["--fincore.migrate-only=true", "--server.port=0"]
+    healthcheck:
+      disable: true
     environment:
       TZ: UTC
       FINCORE_DB_URL: jdbc:mysql://mysql:3306/fincore?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
-      FINCORE_DB_USER: ${FINCORE_DB_USER:-fincore_app}
+      FINCORE_DB_USER: ${FINCORE_DB_USER:-fincore_app}          # named so the migration can grant it its privileges
       FINCORE_DB_PASSWORD: ${FINCORE_DB_PASSWORD:?set FINCORE_DB_PASSWORD in .env (run ./scripts/init-env.sh)}
       FINCORE_MIGRATION_USER: ${FINCORE_MIGRATION_USER:-fincore_owner}
       FINCORE_MIGRATION_PASSWORD: ${FINCORE_MIGRATION_PASSWORD:?set FINCORE_MIGRATION_PASSWORD in .env (run ./scripts/init-env.sh)}
+      FINCORE_JWT_SECRET: migrate-only-placeholder-not-a-signing-key-0000
+    restart: "no"
+
+  app:
+    build: .
+    image: fincore-app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully   # the schema is migrated before the service starts
+    environment:
+      TZ: UTC
+      FINCORE_FLYWAY_ENABLED: "false"               # no migration here, so no owner password either (decision 0045)
+      FINCORE_DB_URL: jdbc:mysql://mysql:3306/fincore?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      FINCORE_DB_USER: ${FINCORE_DB_USER:-fincore_app}
+      FINCORE_DB_PASSWORD: ${FINCORE_DB_PASSWORD:?set FINCORE_DB_PASSWORD in .env (run ./scripts/init-env.sh)}
       FINCORE_DEMO_DEPOSITS_ENABLED: ${FINCORE_DEMO_DEPOSITS_ENABLED:-false}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}   # "loadtest" lifts the rate limits, for the load test only
       FINCORE_JWT_SECRET: ${FINCORE_JWT_SECRET:?set FINCORE_JWT_SECRET in .env (run ./scripts/init-env.sh)}

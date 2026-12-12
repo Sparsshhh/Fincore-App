@@ -1,6 +1,8 @@
 package com.sparsh.fincore.common;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Component;
 
 /**
@@ -13,9 +15,25 @@ import org.springframework.stereotype.Component;
 public class FincoreMetrics {
 
     private final MeterRegistry registry;
+    private final AtomicInteger mismatchedChecks = new AtomicInteger();
+    private final AtomicLong lastReconciliation = new AtomicLong();
 
     public FincoreMetrics(MeterRegistry registry) {
         this.registry = registry;
+        // Gauges, not counters: an alert needs "how many checks are failing now" and "when did the last run finish".
+        registry.gauge("fincore.reconciliation.mismatched.checks", mismatchedChecks);
+        registry.gauge("fincore.reconciliation.last.run.epoch.seconds", lastReconciliation);
+    }
+
+    /** outcome is clean, mismatch, skipped (another instance held the lock) or error (the run itself failed). */
+    public void reconciliationRun(String outcome) {
+        registry.counter("fincore.reconciliation.runs", "outcome", outcome).increment();
+    }
+
+    /** A finished run: how many of the five checks found wrong rows, and when. Zero means the books balance. */
+    public void reconciliationFinished(int failingChecks, long epochSeconds) {
+        mismatchedChecks.set(failingChecks);
+        lastReconciliation.set(epochSeconds);
     }
 
     /** outcome is completed, rejected or replayed; reason is the rejection's error code, else "none". */

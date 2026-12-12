@@ -23,4 +23,8 @@ for candidate in "$HOME/.jdks/temurin-21/Contents/Home" "/Applications/IntelliJ 
   [ -z "${JAVA_HOME:-}" ] && [ -x "$candidate/bin/java" ] && JAVA_HOME="$candidate"
 done
 JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
-exec "$JAVA_BIN" -jar target/fincore.jar
+# Decision 0045: migrate first, as the owner, in a run that exits; then start the service WITHOUT the owner password,
+# so the process that answers requests cannot alter the schema or the ledger.
+"$JAVA_BIN" -jar target/fincore.jar --fincore.migrate-only=true --server.port=0
+exec env -u FINCORE_MIGRATION_USER -u FINCORE_MIGRATION_PASSWORD FINCORE_FLYWAY_ENABLED=false \
+  "$JAVA_BIN" -jar target/fincore.jar
