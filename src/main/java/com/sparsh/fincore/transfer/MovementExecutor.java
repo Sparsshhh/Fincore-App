@@ -49,9 +49,6 @@ public class MovementExecutor {
 
     @Transactional
     public MovementOutcome execute(MovementCommand command) {
-        // One instant for the whole movement, so its rows carry the same timestamp.
-        Instant now = clock.instant();
-
         // 1. Lock both wallets, lower id first, BEFORE inserting the transaction row.
         //    Inserting first takes shared foreign-key locks on both wallets, and two concurrent
         //    movements then deadlock when upgrading them. Lower id first makes A->B and B->A queue.
@@ -61,6 +58,11 @@ public class MovementExecutor {
         Wallet second = lockWallet(highId);
         Wallet sender = first.getId() == command.senderWalletId() ? first : second;
         Wallet receiver = sender == first ? second : first;
+
+        // One instant for the whole movement, so its rows carry the same timestamp. Taken AFTER the locks (decision
+        // 0046): a movement that waited for a lock must not be stamped with the moment it started waiting, or its
+        // rows would sort before earlier-committed movements on the same wallet.
+        Instant now = clock.instant();
 
         // 2. Insert the PENDING row and flush now, so a duplicate idempotency key fails here,
         //    before any ledger write.
@@ -90,10 +92,12 @@ public class MovementExecutor {
         if (!receiver.canCredit(command.amount())) {
             return reject(txn, command, ErrorCode.BALANCE_LIMIT_EXCEEDED);
         }
-        // Demo money is capped per wallet, so a loop of deposits cannot mint without limit (decision 0031).
-        // Checked on the locked row, like every other rule.
+        // Demo money is capped per wallet by what was MINTED into it, not by its balance (decision 0046): spending
+        // or sending the money away does not free room to mint more. Checked under the wallet lock, so two
+        // deposits cannot both pass.
         if (command.type() == TransactionType.DEPOSIT
-                && receiver.getBalance().add(command.amount()).compareTo(demoDeposits.maxBalance()) > 0) {
+                && transactions.totalDeposited(receiver.getId()).add(command.amount())
+                        .compareTo(demoDeposits.maxBalance()) > 0) {
             return reject(txn, command, ErrorCode.BALANCE_LIMIT_EXCEEDED);
         }
 

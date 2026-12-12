@@ -54,6 +54,22 @@ class DemoDepositLimitsIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void sendingMintedMoneyAway_doesNotFreeRoomToMintMore() throws Exception {
+        String bob = registerAndLogin("bob@example.com", PASSWORD);
+        registerAndLogin("ann@example.com", PASSWORD);
+        for (int i = 0; i < 10; i++) {
+            deposit(bob, "b" + i, "10000.00").andExpect(status().isOk());
+        }
+        transfer(bob, "away", "ann@example.com", "100000.00").andExpect(status().isOk());
+        assertThat(balanceOf("bob@example.com")).isEqualByComparingTo("0");
+
+        deposit(bob, "more", "1.00")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("BALANCE_LIMIT_EXCEEDED"));
+        assertBooksBalance();
+    }
+
+    @Test
     void theCapCountsOnlyMintedMoney_aTransferIntoAFullWalletIsStillAllowed() throws Exception {
         String bob = registerAndLogin("bob@example.com", PASSWORD);
         for (int i = 0; i < 10; i++) {

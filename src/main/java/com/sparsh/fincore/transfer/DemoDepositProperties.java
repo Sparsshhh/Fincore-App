@@ -10,8 +10,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * deliberately (decision 0031). When it is on, two limits keep the damage small:
  * <ul>
  *   <li>maxAmount: the most a single deposit may add.</li>
- *   <li>maxBalance: a deposit that would take a wallet above this is refused (BALANCE_LIMIT_EXCEEDED).
- *       Money that arrives by transfer is not counted, only money minted by deposits.</li>
+ *   <li>maxBalance: a deposit that would take the total ever minted into a wallet above this is refused
+ *       (BALANCE_LIMIT_EXCEEDED). Money that arrives by transfer is not counted, only money minted by deposits,
+ *       and spending it does not give the room back (decision 0046).</li>
  * </ul>
  */
 @ConfigurationProperties(prefix = "fincore.demo-deposits")

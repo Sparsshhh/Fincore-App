@@ -8,7 +8,7 @@ A digital wallet backend built on a **double-entry ledger**. Users register, hol
 
 Java 21, Spring Boot, MySQL 8. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 403 backend tests pass on Java 21: 101 unit tests and 302 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 404 backend tests pass on Java 21: 101 unit tests and 303 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Screenshots
 
@@ -353,7 +353,7 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 **Not verified:** the new Compose `migrate` service (decision 0045) was checked with `docker compose config` and by running the same two steps with `scripts/run-local.sh`, but the app image was not built with it here (the build needs Maven Central from inside Docker), so its first real run is the CI image build and your first `docker compose up --build`.
 
-**Verified by running it:** all 403 backend tests and 50 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
+**Verified by running it:** all 404 backend tests and 50 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
 
 **Not verified:**
 - **The multi-stage `Dockerfile` build has not succeeded on the machine this was developed on.** Its first stage downloads Maven dependencies inside the container, and that network intercepts HTTPS, so Maven could not reach Maven Central. The stack above was verified by building the runtime stage from a jar built locally. On a normal network `docker compose up --build` should work, and the CI workflow builds the image on a clean runner, but that has not run yet.
