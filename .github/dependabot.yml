@@ -1,10 +1,20 @@
 # Weekly pull requests for out-of-date or vulnerable dependencies (decision 0044).
+# Major versions of the platform are ignored on purpose, because moving them is a project of its own:
+#  - Java is pinned to 21 (decision 0038; the build refuses any other version), so no newer Java images.
+#  - Spring Boot 4 and springdoc 3 go together and need migration work.
+#  - Node stays on the 24 LTS line.
+# Minor and patch updates, and the GitHub Actions, still come through.
 version: 2
 updates:
   - package-ecosystem: maven
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: org.springframework.boot:spring-boot-starter-parent
+        update-types: ["version-update:semver-major"]
+      - dependency-name: org.springdoc:springdoc-openapi-starter-webmvc-ui
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule:
@@ -17,3 +27,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: maven
+      - dependency-name: eclipse-temurin
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
