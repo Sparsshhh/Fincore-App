@@ -2,7 +2,7 @@
 # A fresh clone needs only Docker, no Node, Java or Maven.
 
 # ---- Stage 0: build the web app (decision 0036) ----
-FROM node:24-alpine AS web
+FROM node:25-alpine AS web
 WORKDIR /web
 # Dependencies first, from the lock file exactly, so editing the app does not re-download them.
 COPY frontend/package.json frontend/package-lock.json ./
