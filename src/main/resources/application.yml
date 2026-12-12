@@ -1,0 +1,114 @@
+server:
+  shutdown: graceful                   # finish requests already running before the process stops
+
+spring:
+  application:
+    name: fincore
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    # Secrets and environment-specific values come from environment variables.
+    url: ${FINCORE_DB_URL:jdbc:mysql://localhost:3306/fincore?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
+    username: ${FINCORE_DB_USER:fincore}
+    password: ${FINCORE_DB_PASSWORD}   # no default on purpose: no credentials in the repo
+    hikari:
+      # A blocked movement fails after 5 seconds, not the MySQL default of 50.
+      connection-init-sql: SET SESSION innodb_lock_wait_timeout = 5
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate               # Hibernate checks the schema and never changes it
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true                      # migrations run at startup, before validation
+    # Decision 0031. Flyway may use a more powerful database user than the running service. Set both
+    # FINCORE_MIGRATION_* variables to use a separate "owner" account. Left unset, the same account is used for
+    # both (convenient on a laptop, but the application can then edit the ledger).
+    user: ${FINCORE_MIGRATION_USER:${FINCORE_DB_USER:fincore}}
+    password: ${FINCORE_MIGRATION_PASSWORD:${FINCORE_DB_PASSWORD}}
+  servlet:
+    multipart:
+      # Decision 0029. This API has no uploads. While this was on, Spring parsed any "multipart/..." request
+      # before choosing a controller, so a malformed one on the public login path was an unhandled error (500).
+      # Now such a request is not parsed at all and gets the ordinary 415.
+      enabled: false
+  jackson:
+    # Decision 0029. A request body is read strictly, because for money "which value did the server use?"
+    # must have one answer, and a gateway or logger in front of this service may answer it differently.
+    parser:
+      # {"amount":"1.00","amount":"999999.00"} is refused with a 400. Without this Jackson failed on a repeated
+      # record property in a way Spring reports as a 500, and for other types the last value silently won.
+      strict-duplicate-detection: true
+    deserialization:
+      # {"amount":"1.00"}{"amount":"999999.00"} is refused with a 400 instead of reading only the first object.
+      fail-on-trailing-tokens: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Decision 0033. Metrics are for operators: health is public, the rest needs the ADMIN role (SecurityConfig).
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      # Lets a monitoring system work out p95 and p99 latency per endpoint. An average hides the slow ones.
+      percentiles-histogram:
+        "[http.server.requests]": true
+
+logging:
+  pattern:
+    # Decision 0033. Every log line of a request carries its id (RequestIdFilter); lines outside a request show "[]".
+    level: "%5p [%X{requestId:-}]"
+  level:
+    # Decision 0029. Tomcat logs the first unparseable request line or header of each run at INFO with a full
+    # stack trace. Anyone can send one without a token, and it says nothing about this service, so it is silenced.
+    # The client still gets Tomcat's 400.
+    org.apache.coyote.http11.Http11Processor: WARN
+    # Decision 0030. When two requests with the same Idempotency-Key race, the loser hits the unique index. That is
+    # handled and answered correctly (the winner's reply), but Hibernate logs every failed SQL statement itself, at
+    # ERROR plus a WARN, before our code sees it. Retrying a request is normal client behaviour, so any logged-in
+    # user could write ERROR lines at will and drown a real alert. Hibernate's line adds nothing: a genuine
+    # database fault still reaches GlobalExceptionHandler, which logs it with the full cause (and a lock timeout
+    # or deadlock is logged there as a WARN before the 503).
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
+
+fincore:
+  currency: INR
+  demo-deposits:
+    # Decision 0031. The deposit endpoint creates money out of nothing, so it does not exist unless this is true.
+    # Turn it on only to try the API. Limits below apply when it is on.
+    enabled: ${FINCORE_DEMO_DEPOSITS_ENABLED:false}
+    max-amount: 10000.00               # the most one deposit may add
+    max-balance: 100000.00             # a deposit that would lift a wallet above this is refused
+  # Decision 0032. Each limit is "this many requests per window". Login and register are counted per client IP
+  # address (they need no token), everything else per user. The counters are in memory, one set per instance.
+  rate-limit:
+    login-per-ip: 20
+    login-window: 1m
+    register-per-ip: 10
+    register-window: 1h
+    per-user: 120                      # every authenticated request
+    per-user-window: 1m
+    movements-per-user: 30             # transfer, withdraw and deposit, on top of the general limit
+    movements-window: 1m
+    max-tracked-keys: 100000           # memory bound: the most clients each limiter remembers at once
+    algorithm: token-bucket            # or fixed-window. Token bucket allows a burst, then a steady rate (decision 0033)
+  # Decision 0032. The 6th login attempt for one email within `window` is refused, and so is every attempt after it
+  # until `lock-duration` has passed, even with the right password. Stored in the database, shared by all instances.
+  login-lockout:
+    max-attempts: 5
+    window: 15m
+    lock-duration: 15m
+    cleanup-cron: "0 */10 * * * *"     # removes finished rows; "-" disables it
+  reconciliation:
+    cron: "0 0 2 * * *"                # nightly at 02:00 UTC (the job declares zone = UTC itself)
+  jwt:
+    secret: ${FINCORE_JWT_SECRET}      # at least 32 random bytes; never commit a real value
+    ttl: 15m

@@ -1,0 +1,12 @@
+target/
+.env
+.idea/
+*.iml
+.vscode/
+.DS_Store
+node_modules/
+dist/
+graphify-out/
+.claude/
+docs/reviews/
+*.log

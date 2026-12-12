@@ -1,0 +1,12 @@
+# Decision 0032. Switched on with SPRING_PROFILES_ACTIVE=loadtest, for running loadtest/LoadTest.java ONLY.
+# That program registers every user from one address and sends hundreds of money movements a second per user,
+# which is exactly what the rate limits and the login lockout exist to stop. NEVER use this profile on a service
+# that real people can reach.
+fincore:
+  rate-limit:
+    login-per-ip: 1000000
+    register-per-ip: 1000000
+    per-user: 1000000
+    movements-per-user: 1000000
+  login-lockout:
+    max-attempts: 1000000

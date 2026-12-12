@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The web app (decision 0036): type check, unit tests and a production build, which Maven then packs into the jar.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Web app tests and build
+        working-directory: frontend
+        run: |
+          npm ci --no-fund --no-audit
+          npm test
+          npm run build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      # Docker is preinstalled on the runner, so Testcontainers can start MySQL 8.
+      - name: Build and run all tests
+        run: mvn -B verify
+      # Proves the image builds from a clean checkout. It is not pushed anywhere: v1 has no deployed environment.
+      - name: Build the Docker image
+        run: docker build -t fincore:ci .

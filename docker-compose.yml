@@ -1,0 +1,52 @@
+# The whole system: the FinCore application and MySQL 8.
+# First time:   ./scripts/init-env.sh      (creates .env with random secrets)
+# Then:         docker compose up --build
+services:
+  mysql:
+    build: ./docker/mysql                # mysql:8.0 plus the script that creates the two database accounts
+    image: fincore-mysql:8.0
+    environment:
+      TZ: UTC
+      MYSQL_DATABASE: fincore
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env (run ./scripts/init-env.sh)}
+      # Two accounts, created once by docker/mysql/10-users.sh (decision 0031): the migration user changes the
+      # schema at startup, the application user runs the service and cannot edit or delete ledger rows.
+      FINCORE_MIGRATION_USER: ${FINCORE_MIGRATION_USER:-fincore_owner}
+      FINCORE_MIGRATION_PASSWORD: ${FINCORE_MIGRATION_PASSWORD:?set FINCORE_MIGRATION_PASSWORD in .env (run ./scripts/init-env.sh)}
+      FINCORE_DB_USER: ${FINCORE_DB_USER:-fincore_app}
+      FINCORE_DB_PASSWORD: ${FINCORE_DB_PASSWORD:?set FINCORE_DB_PASSWORD in .env (run ./scripts/init-env.sh)}
+    command: ["--default-time-zone=+00:00", "--character-set-server=utf8mb4"]
+    ports:
+      # This machine only, never every network interface. If port 3306 is taken (you may already run a local
+      # MySQL), set FINCORE_MYSQL_PORT=3307 in .env. The app container talks to MySQL on the internal network.
+      - "127.0.0.1:${FINCORE_MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      mysql:
+        condition: service_healthy   # the app waits for the database; Flyway then migrates it at startup
+    environment:
+      TZ: UTC
+      FINCORE_DB_URL: jdbc:mysql://mysql:3306/fincore?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      FINCORE_DB_USER: ${FINCORE_DB_USER:-fincore_app}
+      FINCORE_DB_PASSWORD: ${FINCORE_DB_PASSWORD:?set FINCORE_DB_PASSWORD in .env (run ./scripts/init-env.sh)}
+      FINCORE_MIGRATION_USER: ${FINCORE_MIGRATION_USER:-fincore_owner}
+      FINCORE_MIGRATION_PASSWORD: ${FINCORE_MIGRATION_PASSWORD:?set FINCORE_MIGRATION_PASSWORD in .env (run ./scripts/init-env.sh)}
+      FINCORE_DEMO_DEPOSITS_ENABLED: ${FINCORE_DEMO_DEPOSITS_ENABLED:-false}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}   # "loadtest" lifts the rate limits, for the load test only
+      FINCORE_JWT_SECRET: ${FINCORE_JWT_SECRET:?set FINCORE_JWT_SECRET in .env (run ./scripts/init-env.sh)}
+      FINCORE_RECONCILIATION_CRON: ${FINCORE_RECONCILIATION_CRON:-0 0 2 * * *}
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+volumes:
+  mysql-data:

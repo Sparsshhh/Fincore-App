@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import type { StatementEntry, Transaction } from './api';
+import { dayLabel, displayName, greeting, groupByDay, kindOf, looksLikeEmail, movePair, pairOf, passbookLines, recentRecipients, titleOf } from './activity';
+
+function tx(overrides: Partial<Transaction>): Transaction {
+  return {
+    id: 1,
+    type: 'TRANSFER',
+    status: 'COMPLETED',
+    amount: '10.00',
+    currency: 'INR',
+    direction: 'SENT',
+    counterpartyEmail: 'bob@example.com',
+    failureReason: null,
+    remarks: null,
+    createdAt: '2026-12-04T10:00:00Z',
+    completedAt: '2026-12-04T10:00:00Z',
+    ...overrides,
+  };
+}
+
+describe('kindOf and titleOf', () => {
+  it('describe each movement from the user side', () => {
+    expect(kindOf(tx({}))).toBe('sent');
+    expect(titleOf(tx({}))).toBe('To bob@example.com');
+    expect(kindOf(tx({ direction: 'RECEIVED' }))).toBe('received');
+    expect(titleOf(tx({ direction: 'RECEIVED' }))).toBe('From bob@example.com');
+    expect(titleOf(tx({ type: 'DEPOSIT', direction: 'RECEIVED', counterpartyEmail: null }))).toBe('Money added');
+    expect(titleOf(tx({ type: 'WITHDRAWAL', counterpartyEmail: null }))).toBe('Withdrawal');
+  });
+});
+
+describe('dayLabel and groupByDay', () => {
+  const now = new Date(2026, 11, 4, 15, 0); // 4 Dec 2026, 3 pm local time
+
+  it('says Today, Yesterday, or the date', () => {
+    expect(dayLabel(new Date(2026, 11, 4, 0, 5).toISOString(), now)).toBe('Today');
+    expect(dayLabel(new Date(2026, 11, 3, 23, 59).toISOString(), now)).toBe('Yesterday');
+    expect(dayLabel(new Date(2026, 10, 30, 12, 0).toISOString(), now)).toBe('30 Nov 2026');
+  });
+
+  it('keeps the order and starts a new group when the day changes', () => {
+    const rows = [
+      { createdAt: new Date(2026, 11, 4, 12).toISOString(), id: 'a' },
+      { createdAt: new Date(2026, 11, 4, 9).toISOString(), id: 'b' },
+      { createdAt: new Date(2026, 11, 3, 18).toISOString(), id: 'c' },
+    ];
+    const groups = groupByDay(rows, now);
+    expect(groups.map((g) => g.label)).toEqual(['Today', 'Yesterday']);
+    expect(groups[0]!.items.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(groupByDay([], now)).toEqual([]);
+  });
+});
+
+describe('recentRecipients', () => {
+  it('lists completed outgoing transfers, newest first, each person once', () => {
+    const list = [
+      tx({ counterpartyEmail: 'bob@example.com' }),
+      tx({ counterpartyEmail: 'cat@example.com' }),
+      tx({ counterpartyEmail: 'bob@example.com' }),
+      tx({ counterpartyEmail: 'dan@example.com', status: 'FAILED' }),
+      tx({ counterpartyEmail: 'eve@example.com', direction: 'RECEIVED' }),
+      tx({ type: 'DEPOSIT', counterpartyEmail: null }),
+    ];
+    expect(recentRecipients(list)).toEqual(['bob@example.com', 'cat@example.com']);
+    expect(recentRecipients(list, 1)).toEqual(['bob@example.com']);
+  });
+});
+
+describe('greeting, displayName, looksLikeEmail', () => {
+  it('greets by the time of day', () => {
+    expect(greeting(8)).toBe('Good morning');
+    expect(greeting(13)).toBe('Good afternoon');
+    expect(greeting(21)).toBe('Good evening');
+  });
+
+  it('makes a first name from the email', () => {
+    expect(displayName('alice.ui@example.com')).toBe('Alice');
+    expect(displayName('BOB_smith@example.com')).toBe('Bob');
+    expect(displayName('42@example.com')).toBe('42');
+  });
+
+  it('catches an obviously broken address', () => {
+    expect(looksLikeEmail('bob@example.com')).toBe(true);
+    expect(looksLikeEmail(' bob@example.com ')).toBe(true);
+    expect(looksLikeEmail('bob@example')).toBe(false);
+    expect(looksLikeEmail('bob example.com')).toBe(false);
+  });
+});
+
+function entry(overrides: Partial<StatementEntry>): StatementEntry {
+  return { entryId: 1, transactionId: 1, direction: 'DEBIT', amount: '10.00', balanceAfter: '90.00', remarks: null, createdAt: '2026-12-04T10:00:00Z', ...overrides };
+}
+
+describe('passbookLines', () => {
+  it('joins each ledger entry to the title of its payment, keeping the entry order and running balance', () => {
+    const lines = passbookLines(
+      [entry({ entryId: 9, transactionId: 5, balanceAfter: '90.00' }), entry({ entryId: 8, transactionId: 4, direction: 'CREDIT', balanceAfter: '100.00' })],
+      [tx({ id: 5 }), tx({ id: 4, direction: 'RECEIVED', counterpartyEmail: 'cara@example.com' })],
+    );
+    expect(lines.map((l) => l.title)).toEqual(['To bob@example.com', 'From cara@example.com']);
+    expect(lines.map((l) => l.entry.balanceAfter)).toEqual(['90.00', '100.00']);
+    expect(lines[0]!.transaction?.id).toBe(5);
+  });
+
+  it('falls back to a plain title when the payment is not in the fetched page', () => {
+    const lines = passbookLines([entry({ transactionId: 99 }), entry({ transactionId: 98, direction: 'CREDIT' })], []);
+    expect(lines.map((l) => l.title)).toEqual(['Money out', 'Money in']);
+    expect(lines[0]!.transaction).toBeNull();
+  });
+});
+
+describe('pairOf', () => {
+  it('names who paid out and who received, for every kind of payment', () => {
+    expect(pairOf(tx({}))).toEqual({ from: 'Your wallet', to: 'bob@example.com' });
+    expect(pairOf(tx({ direction: 'RECEIVED' }))).toEqual({ from: 'bob@example.com', to: 'Your wallet' });
+    expect(pairOf(tx({ type: 'DEPOSIT', direction: 'RECEIVED', counterpartyEmail: null }))).toEqual({ from: 'FinCore', to: 'Your wallet' });
+    expect(pairOf(tx({ type: 'WITHDRAWAL', counterpartyEmail: null }))).toEqual({ from: 'Your wallet', to: 'FinCore' });
+  });
+});
+
+describe('movePair', () => {
+  it('names both sides before a payment is made', () => {
+    expect(movePair('send', 'bob@example.com')).toEqual({ from: 'Your wallet', to: 'bob@example.com' });
+    expect(movePair('add', '')).toEqual({ from: 'FinCore', to: 'Your wallet' });
+    expect(movePair('withdraw', '')).toEqual({ from: 'Your wallet', to: 'FinCore' });
+  });
+});

@@ -1,0 +1,12 @@
+target/
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+.env
+docs/
+loadtest/
+README.md
+frontend/node_modules/
+frontend/dist/
