@@ -6,7 +6,65 @@ A digital wallet backend built on a **double-entry ledger**. Users register, hol
 
 Java 21, Spring Boot, MySQL 8. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 400 backend tests pass on Java 21: 101 unit tests and 299 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere, and the GitHub Actions pipeline is written but has not run yet (there is no GitHub repository). See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 400 backend tests pass on Java 21: 101 unit tests and 299 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline was written before the repository existed, and its first run on GitHub has not been checked yet. See [What is and is not verified](#what-is-and-is-not-verified).
+
+## Screenshots
+
+| Sign in | Home: a passbook with the balance after every line |
+| --- | --- |
+| ![Sign in](docs/screenshots/sign-in.jpg) | ![Home](docs/screenshots/home.jpg) |
+
+| Send money, with an optional note | Review: both sides of the payment |
+| --- | --- |
+| ![Send money](docs/screenshots/send.jpg) | ![Review](docs/screenshots/review.jpg) |
+
+| Statement: every ledger entry, its note, and the running balance |
+| --- |
+| ![Statement](docs/screenshots/statement.jpg) |
+
+## Architecture
+
+One Spring Boot service serves the API and the React app from the same jar, in front of one MySQL database.
+
+```mermaid
+flowchart LR
+    Browser["React web app<br/>(TypeScript, Vite)"] -->|"JSON over HTTP, JWT"| Filters
+    subgraph App["Spring Boot service (Java 21)"]
+        Filters["Filters: request id, encoded-path check,<br/>IP rate limit, JWT, per-user rate limit"] --> Controllers
+        Controllers --> Service["MovementService<br/>idempotency lookup, request hash"]
+        Service --> Executor["MovementExecutor<br/>one database transaction"]
+        Recon["Reconciliation job<br/>nightly, five checks"]
+        Metrics["Prometheus metrics"]
+    end
+    Executor --> DB[("MySQL 8<br/>users, wallets, transactions,<br/>ledger entries, audit log")]
+    Recon --> DB
+```
+
+What happens on a transfer, and why retries and concurrent requests are safe:
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as MovementService
+    participant X as MovementExecutor (one DB transaction)
+    participant D as MySQL
+    C->>S: POST /transfers with Idempotency-Key
+    S->>D: seen this key before?
+    alt same key, same request
+        D-->>S: stored result
+        S-->>C: the same response again, nothing runs
+    else new key
+        S->>X: execute(command)
+        X->>D: lock both wallets, lower id first
+        X->>D: insert PENDING transaction
+        X->>X: check rules on the locked rows (active, currency, balance)
+        X->>D: update both balances, write a DEBIT and a CREDIT ledger entry
+        X->>D: mark COMPLETED, commit
+        S-->>C: 200 with the transaction
+    end
+```
+
+The two ledger entries always sum to zero, and the nightly reconciliation job checks that across the whole ledger. Details are in [How money stays correct](#how-money-stays-correct).
 
 ## Quick start
 
