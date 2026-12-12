@@ -11,7 +11,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---- Stage 1: build the jar (tests run in CI and locally with `mvn verify`; the image build skips them) ----
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /build
 # Dependencies first, so editing source code does not re-download them.
 COPY pom.xml .
