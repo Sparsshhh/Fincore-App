@@ -1,12 +1,14 @@
 # FinCore
 
+[![CI](https://github.com/Sparsshhh/Fincore-App/actions/workflows/ci.yml/badge.svg)](https://github.com/Sparsshhh/Fincore-App/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A digital wallet backend built on a **double-entry ledger**. Users register, hold an INR wallet, deposit, withdraw and send money to each other. The point of the project is one claim, and the tests exist to prove it:
 
 > Money moves correctly under concurrency, client retries and failure.
 
 Java 21, Spring Boot, MySQL 8. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 400 backend tests pass on Java 21: 101 unit tests and 299 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline was written before the repository existed, and its first run on GitHub has not been checked yet. See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 400 backend tests pass on Java 21: 101 unit tests and 299 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Screenshots
 

@@ -244,12 +244,16 @@ The first redesign (decision 0039) was minimal but looked like any wallet app: w
 - Sign-in is a plain centred card. The balance is the one large figure on Home (small symbol, paise lighter) and links to Add money. The quick-amount chips add up: ₹100 then ₹500 makes 600 (`addToAmount`, whole paise as integers).
 - Not checked: dark mode and phone width of the new palette, contrast with a tool.
 
+## 0044 The code is on GitHub
+- Public repository `Sparsshhh/Fincore-App`, one commit author, a personal noreply address (the owner's office identity is never used for this project). MIT licence. The CI workflow (web app tests and build, `mvn verify` with Testcontainers, Docker image build) ran green on its first two runs. Dependabot opens weekly update pull requests for Maven, npm, GitHub Actions and Docker.
+- Not done: Actions are still referenced by tag, not commit SHA; no release tag; the image is built in CI but not published.
+
 ## 0012 Accepted gaps, recorded on purpose
 - Registration reveals whether an email exists (409 `EMAIL_TAKEN`, and it is faster than a real registration). Login does not.
 - The audit log records the connection address. Behind a proxy that is the proxy's address; fixing it needs `server.forward-headers-strategy` and a trusted-proxy list, otherwise clients can spoof the value.
 - Every deposit and withdrawal queued on the single system wallet row, so one client looping deposits could make others hit the 5-second lock timeout (503). **Closed by decisions 0032 (rate limits) and 0034 (16 shards)**: a looping client now only shares a shard with about one user in 16, and is rate limited.
 - GitHub Actions are referenced by tag, not by commit SHA.
-- No dependency vulnerability scan yet; add Dependabot or OWASP Dependency-Check when the repo is on GitHub, and pin the MySQL image to a minor version.
+- Dependency scanning: **Dependabot is on since decision 0044** (weekly pull requests for Maven, npm, Actions and Docker). Still open: pin the MySQL image to a minor version.
 - The reconciliation job is guarded by a MySQL advisory lock, so it is safe if the service is scaled out (decision 0025). The hot system-wallet row was not; it is sharded now (decision 0034).
 - The user status check in `MovementService` is a plain read just before the movement transaction. **Closed for the initiator by decision 0033** (re-read under the wallet lock); a receiver locked in the last few milliseconds before the commit can still receive one credit.
 - A locked or disabled user can still read their own wallet, statement and transaction history until their token expires (at most 15 minutes); a demoted admin keeps the admin lists for the same window. Only money movement is stopped at once (decisions 0007 and 0022). The red team confirmed this and that no money can move. Closing it needs a status read on every request, or token revocation.
