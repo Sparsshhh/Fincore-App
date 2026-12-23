@@ -6,9 +6,9 @@ A digital wallet backend built on a **double-entry ledger**. Users register, hol
 
 > Money moves correctly under concurrency, client retries and failure.
 
-Java 21, Spring Boot, MySQL 8. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
+Java 21, Spring Boot, MySQL 8.4. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 412 backend tests pass on Java 21: 103 unit tests and 309 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 416 backend tests pass on Java 21: 103 unit tests and 313 integration tests that run against a real MySQL 8.4 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Screenshots
 
@@ -74,7 +74,7 @@ You need Docker. Nothing else (no Java, no Maven).
 
 ```bash
 ./scripts/init-env.sh        # once: creates .env with random secrets (git-ignored)
-docker compose up --build    # MySQL 8 and the app; ready in about 15 seconds
+docker compose up --build    # MySQL 8.4 and the app; ready in about 15 seconds
 ```
 
 **To try the money flow you must switch on demo deposits.** The deposit endpoint creates money out of nothing, so it does not exist unless you ask for it (decision 0031). Put `FINCORE_DEMO_DEPOSITS_ENABLED=true` in `.env` before `docker compose up`. Even then one deposit is limited to ₹10,000 and top-ups to ₹2,00,000 in a calendar month. Separately, a wallet never holds more than ₹2,00,000, however the money arrives (decision 0050). With the default (off) the path answers 404 and is absent from the API documentation.
@@ -83,6 +83,7 @@ Then open **http://localhost:8080** for the web app: create an account, add mone
 
 - Health: `curl localhost:8080/actuator/health`
 - Stop: `docker compose down`. Wipe the data too: `docker compose down -v`.
+- Data made with MySQL 8.0 is upgraded to 8.4 on the next start and cannot go back. Dump it first if you need it (decision 0051).
 - If port 3306 is already in use (for example you run MySQL locally), put `FINCORE_MYSQL_PORT=3307` in `.env`.
 - **Two database accounts.** On the first start MySQL creates an *owner* account (`fincore_owner`, used only while the schema is migrated at startup) and an *application* account (`fincore_app`, used by the running service). The application account can read and add ledger and audit rows but can never update or delete them, can update only a few named columns elsewhere (a balance, a status), and cannot change the schema (decisions 0031 and 0047). The accounts are created only when the data volume is first created: if you have an older volume from before this change, run `docker compose down -v` once (this deletes the data) and start again.
 
@@ -185,7 +186,7 @@ The statement and the history are read newest first and continued with a cursor,
 | Every authenticated request | 120 per minute | user | 429 `TOO_MANY_REQUESTS` |
 | Transfer, withdraw, deposit | 30 per minute, in addition | user | 429 `TOO_MANY_REQUESTS` |
 
-The request limits are a **token bucket** by default (`fincore.rate-limit.algorithm`: `token-bucket` or `fixed-window`). Every answer from a limited path carries `RateLimit-Limit` (the burst size), `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the full allowance is back), so a client can slow down before it is refused; a refusal also carries `Retry-After`, and a client should wait that long and not retry in a tight loop. Change the numbers under `fincore.rate-limit` and `fincore.login-lockout` in `application.yml`. The request limits are counted in memory by each instance; the lockout is in the database. The client address is the TCP peer address, never a forwarded header (a client could forge one), so **behind a reverse proxy set `server.forward-headers-strategy=native` and `server.tomcat.remoteip.internal-proxies` to your proxy's address**, otherwise every client shares the proxy's allowance.
+The request limits are a **token bucket** by default (`fincore.rate-limit.algorithm`: `token-bucket` or `fixed-window`). Every answer from a limited path carries `RateLimit-Limit` (the burst size), `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the full allowance is back), so a client can slow down before it is refused; a refusal also carries `Retry-After`, and a client should wait that long and not retry in a tight loop. Change the numbers under `fincore.rate-limit` and `fincore.login-lockout` in `application.yml`. An IPv6 client is counted by its /64 network. The request limits are counted in memory by each instance; the lockout is in the database. The client address is the TCP peer address, never a forwarded header (a client could forge one), so **behind a reverse proxy set `server.forward-headers-strategy=native` and `server.tomcat.remoteip.internal-proxies` to your proxy's address**, otherwise every client shares the proxy's allowance.
 
 **A path with a percent-encoded character is refused with 400** (decision 0040). Every limit matches the decoded path Spring routes on, and no FinCore path needs encoding, so `/api/v1/%74ransfers` cannot reach the transfer endpoint while skipping its limit, as it once could. Query strings may be encoded as usual.
 
@@ -353,10 +354,10 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 ## What is and is not verified
 
-**Verified by running it:** all 412 backend tests and 51 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
+**Verified by running it:** all 416 backend tests and 55 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
 
 **Not verified:**
-- **There is no automated dependency scan.** A manual lookup on 2026-12-24 (osv.dev) left 5 advisories in the Java libraries, none judged to apply, and none in the npm packages. The `mysql:8.0` image tag may not be current. Move to supported versions before any deployment.
+- **There is no automated dependency scan.** A manual lookup on 2026-12-24 (osv.dev) left 5 advisories in the Java libraries, none judged to apply, and none in the npm packages. Spring Boot may not be current. Move to supported versions before any deployment.
 - **Tests ran on Java 25 until decision 0038**, which hid a real bug (decision 0035: the clock failed on Java 21 only, so login was broken in the image while every test passed). Now the pom refuses to build on anything but Java 21, the version of the image and CI, and the whole suite passes on it.
 
 ## Known limits (accepted for v1, on purpose)
