@@ -1,29 +1,32 @@
-/* FinCore, minimal: near-monochrome, hairline borders, generous space. Colour is kept for meaning only:
-   green for money in, red for errors. */
+/* FinCore, soft sage: quiet surfaces, round corners, serif for the big numbers. Colour is kept for meaning:
+   sage for actions and money in, clay-red for errors. */
 
 :root {
-  --bg: #f7f9f8;
+  --bg: #f3f5f1;
   --surface: #ffffff;
-  --surface-2: #f1f5f3;
-  --hover: #eaf0ed;
-  --border: #e1e8e4;
-  --border-strong: #cbd6d0;
-  --text: #14201b;
-  --text-2: #476058;
-  --text-3: #566a61;
-  --accent: #0b7a5a;
+  --surface-2: #edf0ea;
+  --hover: #e6ebe3;
+  --border: #dfe4db;
+  --border-strong: #c6cfc2;
+  --control-border: #7a887c; /* input edges need 3:1 against the surface */
+  --text: #17211a;
+  --text-2: #4a584d;
+  --text-3: #58665b;
+  --accent: #3f5c42;
   --accent-fg: #ffffff;
-  --accent-hover: #086348;
-  --positive: #0b7a5a;
-  --positive-soft: #dff1ea;
-  --negative: #b3321e;
-  --negative-soft: #f4ddd8;
-  --negative-border: #e3b0a6;
-  --focus: rgb(11 122 90 / 35%);
-  --radius: 6px;
-  --radius-sm: 4px;
+  --accent-hover: #32492f;
+  --positive: #3b6a36;
+  --positive-soft: #e2ecdd;
+  --negative: #a63d2c;
+  --negative-soft: #f6e2dc;
+  --negative-border: #e2b3a8;
+  --sand: #7d6a38;
+  --clay: #935c4c;
+  --focus: rgb(63 92 66 / 35%);
+  --radius: 18px;
+  --radius-sm: 12px;
   --sidebar: 248px;
-  --mono: 'Martian Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --serif: 'Fraunces', 'Iowan Old Style', Palatino, serif;
 
   font-family: 'Schibsted Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 15px;
@@ -36,24 +39,27 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #11151b;
-    --surface: #171c24;
-    --surface-2: #1f2630;
-    --hover: #1f2630;
-    --border: #2b3440;
-    --border-strong: #3c4756;
-    --text: #e8ecf0;
-    --text-2: #a5afba;
-    --text-3: #8993a0;
-    --accent: #3ecf9a;
-    --accent-fg: #11151b;
-    --accent-hover: #5fdcae;
-    --positive: #5bd08f;
-    --positive-soft: #14301f;
-    --negative: #ff8a74;
-    --negative-soft: #2e1814;
-    --negative-border: #6a2f25;
-    --focus: rgb(62 207 154 / 45%);
+    --bg: #111412;
+    --surface: #1a1f1c;
+    --surface-2: #232a26;
+    --hover: #262e29;
+    --border: #2a322d;
+    --border-strong: #3b453f;
+    --control-border: #6f7d73;
+    --text: #ecf0ea;
+    --text-2: #a8b2a9;
+    --text-3: #98a299;
+    --accent: #afc3aa;
+    --accent-fg: #152017;
+    --accent-hover: #c3d3bf;
+    --positive: #a9cc9b;
+    --positive-soft: #243224;
+    --negative: #e8a598;
+    --negative-soft: #33221f;
+    --negative-border: #6b4037;
+    --sand: #d3c29c;
+    --clay: #c7a59c;
+    --focus: rgb(175 195 170 / 45%);
   }
 }
 
@@ -77,16 +83,21 @@ ul {
   margin: 0;
 }
 
+h1,
+h2,
+.day-label {
+  font-family: var(--serif);
+  font-weight: 400;
+}
+
 h1 {
-  font-size: 1.6rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 1.9rem;
+  letter-spacing: -0.01em;
   line-height: 1.2;
 }
 
 h2 {
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-size: 1.15rem;
 }
 
 button,
@@ -154,8 +165,8 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  height: 2.5rem;
-  padding: 0 1rem;
+  height: 2.75rem;
+  padding: 0 1.1rem;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   font-weight: 550;
@@ -190,7 +201,7 @@ a {
 
 .button-block {
   width: 100%;
-  height: 2.75rem;
+  height: 3rem;
 }
 
 .link {
@@ -302,7 +313,7 @@ a {
 .field input {
   height: 2.75rem;
   padding: 0 0.85rem;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: 0.95rem;
@@ -332,7 +343,7 @@ a {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--control-border);
   padding: 0.25rem 0 0.5rem;
   font-size: 2.4rem;
   font-weight: 600;
@@ -342,6 +353,9 @@ a {
 
 .amount-input:focus-within {
   border-bottom-color: var(--text);
+  border-radius: var(--radius-sm);
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .amount-input span {
@@ -413,6 +427,8 @@ a {
 /* ---------- sign in ---------- */
 
 .auth {
+  position: relative;
+  isolation: isolate; /* keeps the backdrop behind the panel and in front of the page */
   min-height: 100vh;
   display: grid;
   place-items: center;
@@ -423,6 +439,12 @@ a {
   width: min(100%, 24rem);
   display: grid;
   gap: 0.6rem;
+}
+
+.auth-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
 }
 
 .auth-form {
@@ -636,28 +658,6 @@ a {
   height: 2.75rem;
 }
 
-.flow {
-  display: grid;
-  gap: 1.25rem;
-  margin-top: 1rem;
-}
-
-.flow > div {
-  display: grid;
-  gap: 0.15rem;
-}
-
-.flow-value {
-  font-size: 1.45rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.flow-in {
-  color: var(--positive);
-}
-
 /* ---------- transaction lists ---------- */
 
 .list-card {
@@ -731,7 +731,7 @@ a {
 }
 
 .amount {
-  font-weight: 600;
+  font-size: 1.15rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -756,11 +756,8 @@ a {
 
 .day-label {
   padding: 1rem 1.25rem 0.25rem;
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: 1rem;
   color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .list-foot {
@@ -782,7 +779,7 @@ a {
   height: 2rem;
   padding: 0 0.8rem;
   border: none;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--text-2);
   font-size: 0.85rem;
@@ -824,8 +821,6 @@ a {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .table .num {
@@ -1105,11 +1100,6 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .flow {
-    grid-template-columns: 1fr 1fr;
-    margin-top: 0.5rem;
-  }
-
   .balance {
     font-size: 2.3rem;
   }
@@ -1154,54 +1144,47 @@ a {
   white-space: nowrap;
 }
 
-.mono,
 .amount,
-.balance,
-.flow-value,
 .table .num,
+.pair-amount,
+.pb-row .num {
+  font-variant-numeric: tabular-nums;
+}
+
+.balance,
 .amount-input,
 .review-amount,
 .done-amount,
-.pair-amount,
+.money,
+.amount-large,
+.spend-amount,
+.amount,
 .pb-row .num,
-.pb-foot-balance strong {
-  font-family: var(--mono);
-  letter-spacing: -0.02em;
+.pair-amount {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 .amount-large {
-  font-size: 1.6rem;
+  font-size: 2.2rem;
 }
 
 .amount-input {
-  font-size: 2rem;
+  font-size: 2.6rem;
 }
 
 .review-amount,
 .done-amount {
-  font-size: 1.9rem;
+  font-size: 2.6rem;
 }
 
 .passbook {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  box-shadow: 0 1px 0 var(--border-strong);
   overflow: hidden;
-}
-
-.pb-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--border-strong);
-}
-
-.pb-head h2 {
-  font-size: 1.05rem;
 }
 
 .pb-cols,
@@ -1277,39 +1260,16 @@ a {
   font-weight: 500;
 }
 
-.pb-foot {
-  display: grid;
-  gap: 0.5rem;
-  padding: 1rem 1.25rem 1.25rem;
-  border-top: 1px solid var(--border-strong);
-  background: var(--surface-2);
-}
 
-.pb-foot-balance {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  font-weight: 600;
-}
-
-
-.pb-links {
-  display: flex;
-  gap: 1.25rem;
-  flex-wrap: wrap;
-}
-
-/* A refused payment: a rubber stamp, not a badge. */
+/* A refused payment. */
 .stamp {
   display: inline-block;
-  padding: 0.05rem 0.5rem;
-  border: 2px solid var(--negative);
-  border-radius: 3px;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--negative-soft);
   color: var(--negative);
-  font-size: 0.8rem;
-  font-weight: 700;
-  transform: rotate(-3deg);
+  font-size: 0.78rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -1348,14 +1308,9 @@ a {
   color: var(--positive);
 }
 
-.sidebar {
-  background: var(--surface-2);
-}
-
 .side-link[aria-current='page'] {
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .bottom-link[aria-current='page'] {
@@ -1385,10 +1340,6 @@ a {
 
 /* Phone: the amount carries its sign and the balance is labelled, so nothing depends on colour alone. */
 @media (max-width: 700px) {
-  .pb-head {
-    row-gap: 0.6rem;
-  }
-
   .pb-row {
     grid-template-areas: 'title amt' 'date bal';
   }
@@ -1425,18 +1376,6 @@ a {
 .review-card,
 .done-card {
   border-color: var(--border-strong);
-  box-shadow: 0 1px 0 var(--border-strong);
-}
-
-.stamp-ok {
-  border-color: var(--positive);
-  color: var(--positive);
-}
-
-.done-card .stamp {
-  padding: 0.15rem 0.9rem;
-  font-size: 1.05rem;
-  transform: rotate(-4deg);
 }
 
 .done-card .pair {
@@ -1454,7 +1393,7 @@ a {
   padding: 2rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 24px;
 }
 
 @media (max-width: 480px) {
@@ -1480,24 +1419,6 @@ a {
   text-decoration: none;
 }
 
-.balance-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.65rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 550;
-  color: var(--accent);
-}
-
-.balance-link:hover .balance-add {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
-}
-
 .balance-link:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
@@ -1505,12 +1426,10 @@ a {
 }
 
 .money {
-  font-family: var(--mono);
-  font-size: clamp(2.4rem, 8vw, 3.75rem);
-  font-weight: 500;
+  font-size: clamp(2.8rem, 9vw, 4.25rem);
   line-height: 1.05;
-  letter-spacing: -0.05em;
   color: var(--text);
+  white-space: nowrap;
 }
 
 .money-sym {
@@ -1533,4 +1452,132 @@ a {
   font-weight: 400;
   color: var(--text-2);
   overflow-wrap: anywhere;
+}
+
+/* ---------- home: balance, where it went, friends ---------- */
+
+.quip {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 1.1rem;
+  color: var(--accent);
+}
+
+.hero {
+  display: grid;
+  gap: 0.75rem;
+  align-content: center;
+}
+
+.hero .balance {
+  margin: 0;
+}
+
+.balance-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.hero .actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 0.5rem;
+}
+
+.hero .actions .button-primary {
+  grid-column: 1 / -1;
+}
+
+.spend-card {
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+}
+
+.spend-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.spend-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.spend-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spend-amount {
+  white-space: nowrap;
+}
+
+.spend-list svg {
+  display: block;
+  margin-top: 0.3rem;
+}
+
+.spend-bar {
+  fill: var(--accent);
+}
+
+.spend-list li:nth-child(2) .spend-bar {
+  fill: var(--sand);
+}
+
+.spend-list li:nth-child(3) .spend-bar {
+  fill: var(--clay);
+}
+
+.friends {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.25rem;
+}
+
+.friend {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  min-width: 4.5rem;
+  padding: 0.25rem;
+  border: none;
+  background: none;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.friend-face {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-family: var(--serif);
+  font-size: 1.25rem;
+}
+
+.friend:hover .friend-face {
+  border-color: var(--accent);
+}
+
+/* The label above the balance stays in the text font; the hidden balance is quieter than the figure it covers. */
+.balance-label {
+  font-family: 'Schibsted Grotesk', system-ui, sans-serif;
+}
+
+.money-hidden {
+  font-size: 0.55em;
+  letter-spacing: 0.05em;
 }

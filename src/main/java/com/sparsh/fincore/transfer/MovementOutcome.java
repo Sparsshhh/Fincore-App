@@ -11,6 +11,7 @@ public sealed interface MovementOutcome {
     record Completed(Transaction transaction) implements MovementOutcome {
     }
 
-    record Rejected(Transaction transaction, ErrorCode reason) implements MovementOutcome {
+    /** `detail` is an extra line for this first answer only (the room left), or null. It is not stored. */
+    record Rejected(Transaction transaction, ErrorCode reason, String detail) implements MovementOutcome {
     }
 }

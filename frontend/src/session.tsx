@@ -17,6 +17,8 @@ export interface SessionTools {
   /** Bumped by `moved`; lists and cards that depend on the wallet re-read when it changes. */
   version: number;
   go: (route: Route) => void;
+  /** Opens Send money with this address already filled in. */
+  pay: (email: string) => void;
   signOut: (notice?: string) => void;
 }
 

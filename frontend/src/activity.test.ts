@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { StatementEntry, Transaction } from './api';
-import { dayLabel, displayName, greeting, groupByDay, kindOf, looksLikeEmail, movePair, pairOf, passbookLines, recentRecipients, titleOf } from './activity';
+import type { Transaction } from './api';
+import { dayLabel, displayName, greeting, groupByDay, kindOf, looksLikeEmail, movePair, pairOf, recentRecipients, titleOf, whereItWent, balanceQuip } from './activity';
 
 function tx(overrides: Partial<Transaction>): Transaction {
   return {
@@ -88,25 +88,29 @@ describe('greeting, displayName, looksLikeEmail', () => {
   });
 });
 
-function entry(overrides: Partial<StatementEntry>): StatementEntry {
-  return { entryId: 1, transactionId: 1, direction: 'DEBIT', amount: '10.00', balanceAfter: '90.00', remarks: null, createdAt: '2026-12-04T10:00:00Z', ...overrides };
-}
-
-describe('passbookLines', () => {
-  it('joins each ledger entry to the title of its payment, keeping the entry order and running balance', () => {
-    const lines = passbookLines(
-      [entry({ entryId: 9, transactionId: 5, balanceAfter: '90.00' }), entry({ entryId: 8, transactionId: 4, direction: 'CREDIT', balanceAfter: '100.00' })],
-      [tx({ id: 5 }), tx({ id: 4, direction: 'RECEIVED', counterpartyEmail: 'cara@example.com' })],
+describe('balanceQuip', () => {
+  it('changes line at each step of the balance', () => {
+    const steps = ['0.00', '0.01', '99.99', '100.00', '999.99', '1000.00', '9999.99', '10000.00', '49999.99', '50000.00', '100000.00', '100000.01'];
+    expect(steps.map((b) => balanceQuip(b).split(/[ ,.]/)[0])).toEqual(
+      ['your', 'running', 'running', 'ramen', 'ramen', 'snacks', 'snacks', 'look', 'look', 'the', 'the', "you'll"],
     );
-    expect(lines.map((l) => l.title)).toEqual(['To bob@example.com', 'From cara@example.com']);
-    expect(lines.map((l) => l.entry.balanceAfter)).toEqual(['90.00', '100.00']);
-    expect(lines[0]!.transaction?.id).toBe(5);
   });
+});
 
-  it('falls back to a plain title when the payment is not in the fetched page', () => {
-    const lines = passbookLines([entry({ transactionId: 99 }), entry({ transactionId: 98, direction: 'CREDIT' })], []);
-    expect(lines.map((l) => l.title)).toEqual(['Money out', 'Money in']);
-    expect(lines[0]!.transaction).toBeNull();
+describe('whereItWent', () => {
+  it('totals completed outgoing payments per person, biggest first, without float drift', () => {
+    const list = [
+      tx({ counterpartyEmail: 'bob@example.com', amount: '0.10' }),
+      tx({ counterpartyEmail: 'bob@example.com', amount: '0.20' }),
+      tx({ type: 'WITHDRAWAL', counterpartyEmail: null, amount: '0.60' }),
+      tx({ counterpartyEmail: 'dan@example.com', amount: '9.00', status: 'FAILED' }),
+      tx({ counterpartyEmail: 'eve@example.com', amount: '9.00', direction: 'RECEIVED' }),
+    ];
+    expect(whereItWent(list)).toEqual([
+      { name: 'Withdrawn', amount: '0.60', share: 1 },
+      { name: 'bob@example.com', amount: '0.30', share: 0.5 },
+    ]);
+    expect(whereItWent([])).toEqual([]);
   });
 });
 

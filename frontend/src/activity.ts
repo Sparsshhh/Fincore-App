@@ -1,5 +1,5 @@
 // Plain functions behind the activity lists and the dashboard: no React here, so all of it is unit-tested.
-import type { StatementEntry, Transaction } from './api';
+import type { Transaction } from './api';
 
 /** What a movement was, from the signed-in user's side. */
 export type Kind = 'sent' | 'received' | 'added' | 'withdrawn';
@@ -92,23 +92,32 @@ export function looksLikeEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-/** One line of the passbook: a ledger entry (with its running balance) and the payment it belongs to, when known. */
-export interface PassbookLine {
-  entry: StatementEntry;
-  transaction: Transaction | null;
-  title: string;
+/** The short line under the balance, by how many rupees there are. It only compares the figure, never adds to it. */
+export function balanceQuip(balance: string): string {
+  const rupees = Number(balance);
+  if (rupees === 0) return 'your wallet is on a detox.';
+  if (rupees < 100) return 'running on fumes, bestie.';
+  if (rupees < 1000) return 'ramen era. no shame.';
+  if (rupees < 10000) return 'snacks covered. dreams pending.';
+  if (rupees < 50000) return 'look at you, being responsible.';
+  if (rupees <= 100000) return 'the group trip is on you.';
+  return 'you\'ll still split the auto fare.';
 }
 
 /**
- * The ledger entries (newest first, each with the balance right after it) with the title of the payment they belong
- * to. A payment missing from `transactions` (older than the page fetched) still gets a plain title from its direction.
+ * Where money went in these payments, biggest first: completed transfers by person, and withdrawals together. Whole
+ * paise are added as integers; `share` is the size against the biggest one, for drawing a bar.
  */
-export function passbookLines(entries: StatementEntry[], transactions: Transaction[]): PassbookLine[] {
-  const byId = new Map(transactions.map((t) => [t.id, t]));
-  return entries.map((entry) => {
-    const transaction = byId.get(entry.transactionId) ?? null;
-    return { entry, transaction, title: transaction ? titleOf(transaction) : entry.direction === 'CREDIT' ? 'Money in' : 'Money out' };
-  });
+export function whereItWent(transactions: Transaction[], limit = 3): { name: string; amount: string; share: number }[] {
+  const paise = new Map<string, number>();
+  for (const t of transactions) {
+    if (t.status !== 'COMPLETED' || !isOutgoing(t)) continue;
+    const name = t.type === 'WITHDRAWAL' ? 'Withdrawn' : (t.counterpartyEmail ?? 'another user');
+    paise.set(name, (paise.get(name) ?? 0) + Math.round(Number(t.amount) * 100));
+  }
+  const top = [...paise].sort((a, b) => b[1] - a[1]).slice(0, limit);
+  const biggest = top[0]?.[1] ?? 0;
+  return top.map(([name, total]) => ({ name, amount: (total / 100).toFixed(2), share: total / biggest }));
 }
 
 /** Both sides of a payment, as the double-entry ledger records them: who it was paid out by and who received it. */

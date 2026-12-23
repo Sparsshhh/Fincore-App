@@ -32,7 +32,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         // DemoDepositLimitsIT and DemoDepositDisabledIT run with the real defaults.
         "fincore.demo-deposits.enabled=true",
         "fincore.demo-deposits.max-amount=1000000000.00",
-        "fincore.demo-deposits.max-balance=1000000000000.00"})
+        "fincore.demo-deposits.max-per-month=1000000000000.00",
+        "fincore.wallet.max-balance=1000000000000.00"})
 @ActiveProfiles("testing")   // lifts the rate limits and the lockout: see src/test/resources/application-testing.properties
 @AutoConfigureMockMvc
 public abstract class AbstractIntegrationTest {

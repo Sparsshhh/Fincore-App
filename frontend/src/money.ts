@@ -80,7 +80,11 @@ export function describeFailure(reason: string | null): string {
     case 'INSUFFICIENT_BALANCE':
       return 'Not enough balance';
     case 'BALANCE_LIMIT_EXCEEDED':
-      return 'Balance limit reached';
+      return 'Over the wallet limit';
+    case 'RECEIVER_LIMIT_EXCEEDED':
+      return 'Their wallet cannot take this amount';
+    case 'MONTHLY_TOPUP_LIMIT_EXCEEDED':
+      return 'Over the monthly top-up limit';
     case 'CURRENCY_MISMATCH':
       return 'Currency mismatch';
     case null:

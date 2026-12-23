@@ -38,7 +38,7 @@ public class DemoDepositController {
     @PostMapping("/wallet/deposit")
     @Operation(summary = "Add demo money to your wallet",
             description = "Only when the server runs with demo deposits enabled. The platform's system wallet pays "
-                    + "you. Limited per request and per wallet.")
+                    + "you. Limited per request, per calendar month and by the most a wallet may hold.")
     public TransactionResponse deposit(
             @Parameter(description = IdempotencyKey.DESCRIPTION, required = true)
             @RequestHeader(value = "Idempotency-Key", required = false) String key,

@@ -274,6 +274,12 @@ Three findings from the whole-project review (decision 0040 and the panel notes)
 - **Why not revoke only when needed:** the migration account cannot see another account's privileges (checked on MySQL 8: `information_schema.TABLE_PRIVILEGES` returns nothing for it), so the check would silently never revoke, and granting it read access to `mysql.*` would widen it.
 - **Cost:** a database set up before 0047 keeps table-wide `UPDATE` until the owner revokes it once, with the service stopped, then runs the migrate step again. Removing any permission is done the same way from now on.
 
+## 0049 Soft sage design; home is no longer a passbook page
+
+- The web app uses a soft sage theme (light and dark), round cards, serif headings and numbers, and short informal lines in greetings, success and empty screens only. Amounts, errors and confirmation screens stay plain.
+- **Home** shows the balance (which can be hidden), where the latest payments went, and the five latest payments. This replaces the passbook table of decision 0041; the ledger with running balances is on **Statement**.
+- "Where it went" groups completed outgoing payments from the latest history page by recipient. FinCore has no spending categories.
+
 ## 0012 Accepted gaps, recorded on purpose
 - Registration reveals whether an email exists (409 `EMAIL_TAKEN`, and it is faster than a real registration). Login does not.
 - The audit log records the connection address. Behind a proxy that is the proxy's address; fixing it needs `server.forward-headers-strategy` and a trusted-proxy list, otherwise clients can spoof the value.
@@ -290,3 +296,11 @@ Three findings from the whole-project review (decision 0040 and the panel notes)
 - `ErrorCode` includes `PAYLOAD_TOO_LARGE`, `NOT_ACCEPTABLE`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE` and `BALANCE_LIMIT_EXCEEDED`, which are not in the design's error table.
 - An error raised before a controller is chosen did not always have the exact status or shape of decision 0029: a failure forwarded to `/error` reached a client without a token as 401 `UNAUTHENTICATED`. **Closed by decision 0037.** Still open: a request Tomcat itself cannot parse (a broken request line, an oversized header) gets Tomcat's own 400, which is not our JSON. It is a 4xx and logs no error.
 - On `/auth/register` and `/auth/login` the Accept header is still checked only after the work is done, so `Accept: application/xml` creates the user (or audits the login) and then answers 406. No money is involved, and 0014 relies on an error from these two paths being JSON whatever the client asked for.
+
+## 0050 Wallet limits like a real wallet: a balance cap and a monthly top-up cap
+- **Replaces the lifetime cap of 0046.** That cap counted every deposit ever made, so a wallet holding ₹10,000 could be refused a top-up. No real wallet behaves like that, and the message ("the resulting balance would exceed the maximum") did not describe the rule.
+- **A user wallet holds at most ₹2,00,000** (`fincore.wallet.max-balance`), whether the money is a top-up or a transfer. Checked on the locked rows. The system wallet is not capped by it. A refused transfer says only that the receiver cannot accept the amount (`RECEIVER_LIMIT_EXCEEDED`): the room left would give away their balance.
+- **Demo top-ups are at most ₹2,00,000 in a calendar month, India time** (`fincore.demo-deposits.max-per-month`, `MONTHLY_TOPUP_LIMIT_EXCEEDED`). Spending does not give it back, so the loop 0046 closed (add, send away, add again) stays bounded. The monthly figure is our own choice, not a regulatory one.
+- **The refusal says which limit and how much room is left.** A top-up that breaks both limits is answered with the one that leaves less room, so the figure given can really be added. That line is in the first answer only; a replay of the same Idempotency-Key returns the same code without it, because only the code is stored.
+- **Existing wallets above the limit** keep their money and can send and withdraw, but receive nothing until they are below it.
+

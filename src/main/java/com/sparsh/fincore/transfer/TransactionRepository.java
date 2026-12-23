@@ -31,10 +31,11 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
         return findBy(chosen, q -> q.slice(page));
     }
 
-    /** All demo money ever minted into this wallet (completed deposits). Uses idx_transactions_receiver. */
+    /** Demo money added to this wallet (completed deposits) since a moment. Uses idx_transactions_receiver. */
     @Query("select coalesce(sum(t.amount), 0) from Transaction t "
-            + "where t.receiverWalletId = :walletId and t.type = 'DEPOSIT' and t.status = 'COMPLETED'")
-    BigDecimal totalDeposited(@Param("walletId") Long walletId);
+            + "where t.receiverWalletId = :walletId and t.type = 'DEPOSIT' and t.status = 'COMPLETED' "
+            + "and t.createdAt >= :since")
+    BigDecimal depositedSince(@Param("walletId") Long walletId, @Param("since") Instant since);
 
     /** One transaction, with the ownership rule built in: empty unless the wallet may see it. */
     default Optional<Transaction> findVisibleById(Long id, Long walletId) {

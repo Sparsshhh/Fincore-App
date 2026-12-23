@@ -21,4 +21,13 @@ public final class Money {
     public static BigDecimal display(BigDecimal amount) {
         return amount.setScale(2, RoundingMode.UNNECESSARY);
     }
+
+    /** "1,00,000.00": Indian grouping, for a non-negative amount written into a message. */
+    public static String grouped(BigDecimal amount) {
+        StringBuilder text = new StringBuilder(amount.setScale(2, RoundingMode.DOWN).toPlainString());
+        for (int at = text.length() - 6; at > 0; at -= 2) {   // before the last three rupee digits, then every two
+            text.insert(at, ',');
+        }
+        return text.toString();
+    }
 }

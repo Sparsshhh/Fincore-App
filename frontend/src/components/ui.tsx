@@ -1,9 +1,10 @@
 // Small presentational pieces shared by every page.
-import { ArrowDownLeft, ArrowUpRight, Ban, Plus, type LucideIcon } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Ban, Eye, EyeOff, Plus, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Transaction } from '../api';
 import { isOutgoing, kindOf, type Kind } from '../activity';
 import { formatMoney, formatNumber, moneyParts } from '../money';
+import Counter from './reactbits/Counter';
 
 const KIND_ICON: Record<Kind, LucideIcon> = {
   sent: ArrowUpRight,
@@ -102,25 +103,40 @@ export function Pair({ from, to, amount }: { from: string; to: string; amount: s
   );
 }
 
-/** The wallet balance, large. Clicking it opens Add money: a small symbol, the whole rupees, and the paise set smaller and lighter. */
-export function Balance({ amount, currency }: { amount: string | null; currency: string }) {
+/** The wallet balance, large: the number opens Add money, and the eye hides it from onlookers. */
+export function Balance({ amount, currency, hidden, onToggleHidden }: {
+  amount: string | null;
+  currency: string;
+  hidden: boolean;
+  onToggleHidden: () => void;
+}) {
   const parts = amount === null ? null : moneyParts(amount, currency);
+  const Toggle = hidden ? EyeOff : Eye;
   return (
     <div className="balance" aria-live="polite">
-      <span className="text-2 small">Balance</span>
+      <span className="balance-label text-2 small">
+        Your balance
+        <button type="button" className="icon-button" aria-label="Hide balance" aria-pressed={hidden} onClick={onToggleHidden}>
+          <Toggle size={16} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </span>
       {parts ? (
-        <a className="balance-link" href="#/add">
+        <a className="balance-link" href="#/add" title="Add money">
           <strong className="money">
-            <span className="sr">{formatMoney(amount as string, currency)}</span>
+            <span className="sr">{hidden ? 'Balance hidden' : formatMoney(amount as string, currency)}. Add money</span>
             <span aria-hidden="true">
               <span className="money-sym">{parts.symbol}</span>
-              {parts.whole}
-              <span className="money-paise">{parts.fraction}</span>
+              {hidden ? (
+                <span className="money-hidden">••••</span>
+              ) : (
+                <>
+                  {/* The whole rupees roll to each new value, and in from zero when the page opens. */}
+                  <Counter value={Number(parts.whole.replaceAll(',', ''))} locale="en-IN" fontSize="1em" />
+                  <span className="money-paise">{parts.fraction}</span>
+                </>
+              )}
             </span>
           </strong>
-          <span className="balance-add">
-            <Plus size={14} strokeWidth={2} aria-hidden="true" /> Add money
-          </span>
         </a>
       ) : (
         <strong className="money">—</strong>
@@ -134,8 +150,8 @@ export function BrandMark() {
   return (
     <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="8" fill="currentColor" />
-      <rect x="6" y="9" width="14" height="5" rx="1.5" fill="#fff" />
-      <rect x="12" y="18" width="14" height="5" rx="1.5" fill="#fff" opacity="0.72" />
+      <rect x="6" y="9" width="14" height="5" rx="1.5" fill="var(--accent-fg)" />
+      <rect x="12" y="18" width="14" height="5" rx="1.5" fill="var(--accent-fg)" opacity="0.72" />
     </svg>
   );
 }

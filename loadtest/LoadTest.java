@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  * SECONDS (20 per scenario), WARMUP_SECONDS (5), SCENARIOS (transfer,deposit,reads,mixed: which to run, in this
  * order; the warm-up uses the first one, so a deposits-only run never warms up on transfers).
  *
- * It registers USERS users and funds each with 100,000.00, then runs four scenarios with CONCURRENCY clients each
+ * It registers USERS users and funds each with 10,000.00, then runs four scenarios with CONCURRENCY clients each
  * and prints a markdown table of throughput and latency. It is a correctness test as well as a speed test:
  *   - half of the transfers are sent twice with the same Idempotency-Key, and the second reply must be identical;
  *   - at the end the sum of every balance must equal exactly what was put in (transfers move money, they never
@@ -367,7 +367,7 @@ public class LoadTest {
     }
 
     /**
-     * Transfers only move money, so the total across all users must be exactly: users x 100,000.00 funded at the
+     * Transfers only move money, so the total across all users must be exactly: users x 10,000.00 funded at the
      * start, plus 1.00 for every deposit the server accepted. Anything else means money was created or destroyed.
      */
     static boolean checkMoney() throws Exception {

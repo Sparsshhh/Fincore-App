@@ -4,6 +4,7 @@ import com.sparsh.fincore.audit.AuditAction;
 import com.sparsh.fincore.audit.AuditService;
 import com.sparsh.fincore.common.BusinessException;
 import com.sparsh.fincore.common.ErrorCode;
+import com.sparsh.fincore.common.Money;
 import com.sparsh.fincore.ledger.EntryDirection;
 import com.sparsh.fincore.ledger.LedgerEntry;
 import com.sparsh.fincore.ledger.LedgerEntryRepository;
@@ -15,6 +16,7 @@ import com.sparsh.fincore.wallet.WalletType;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,23 +29,29 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MovementExecutor {
 
+    /** A "calendar month" for the top-up limit is a month where the rupees are. */
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+
     private final WalletRepository wallets;
     private final TransactionRepository transactions;
     private final LedgerEntryRepository ledger;
     private final AuditService audit;
     private final Clock clock;
     private final DemoDepositProperties demoDeposits;
+    private final WalletLimitProperties walletLimits;
     private final UserRepository users;
 
     public MovementExecutor(WalletRepository wallets, TransactionRepository transactions,
                             LedgerEntryRepository ledger, AuditService audit, Clock clock,
-                            DemoDepositProperties demoDeposits, UserRepository users) {
+                            DemoDepositProperties demoDeposits, WalletLimitProperties walletLimits,
+                            UserRepository users) {
         this.wallets = wallets;
         this.transactions = transactions;
         this.ledger = ledger;
         this.audit = audit;
         this.clock = clock;
         this.demoDeposits = demoDeposits;
+        this.walletLimits = walletLimits;
         this.users = users;
     }
 
@@ -92,13 +100,26 @@ public class MovementExecutor {
         if (!receiver.canCredit(command.amount())) {
             return reject(txn, command, ErrorCode.BALANCE_LIMIT_EXCEEDED);
         }
-        // Demo money is capped per wallet by what was MINTED into it, not by its balance (decision 0046): spending
-        // or sending the money away does not free room to mint more. Checked under the wallet lock, so two
-        // deposits cannot both pass.
-        if (command.type() == TransactionType.DEPOSIT
-                && transactions.totalDeposited(receiver.getId()).add(command.amount())
-                        .compareTo(demoDeposits.maxBalance()) > 0) {
-            return reject(txn, command, ErrorCode.BALANCE_LIMIT_EXCEEDED);
+        // Demo money costs nothing, so what is added in a month is limited too: without that, adding, sending it away
+        // and adding again would never stop (decision 0050). A user wallet also holds at most maxBalance, whether the
+        // money is a top-up or comes from someone else. Both are checked under the wallet lock, so two movements
+        // cannot both fit into the same room. When a top-up breaks both, the answer names the one with less room,
+        // so that "you can add up to" is true.
+        BigDecimal walletRoom = walletLimits.maxBalance().subtract(receiver.getBalance());
+        if (command.type() == TransactionType.DEPOSIT) {
+            BigDecimal added = transactions.depositedSince(receiver.getId(), monthStart(now));
+            BigDecimal monthRoom = demoDeposits.maxPerMonth().subtract(added);
+            if (command.amount().compareTo(monthRoom) > 0 && monthRoom.compareTo(walletRoom) < 0) {
+                return reject(txn, command, ErrorCode.MONTHLY_TOPUP_LIMIT_EXCEEDED, roomLeft(command,
+                        "In one month you can add", demoDeposits.maxPerMonth(), monthRoom, "this month"));
+            }
+        }
+        if (receiver.getType() != WalletType.SYSTEM && command.amount().compareTo(walletRoom) > 0) {
+            // A sender is not told how much room the receiver has: that would give away their balance.
+            return command.type() == TransactionType.TRANSFER
+                    ? reject(txn, command, ErrorCode.RECEIVER_LIMIT_EXCEEDED)
+                    : reject(txn, command, ErrorCode.BALANCE_LIMIT_EXCEEDED, roomLeft(command,
+                            "A wallet can hold", walletLimits.maxBalance(), walletRoom, "now"));
         }
 
         // 4. Move the money: both balances and both ledger entries, together.
@@ -122,13 +143,29 @@ public class MovementExecutor {
         }
     }
 
-    /** Returns normally, so the FAILED row commits. Throwing would roll it back. */
+    /** Midnight in India on the first day of the month that `now` falls in. */
+    static Instant monthStart(Instant now) {
+        return now.atZone(INDIA).toLocalDate().withDayOfMonth(1).atStartOfDay(INDIA).toInstant();
+    }
+
+    /** "A wallet can hold at most INR 2,00,000.00. You can add up to INR 5,000.00 now." */
+    private static String roomLeft(MovementCommand command, String rule, BigDecimal limit, BigDecimal room, String when) {
+        String unit = command.currency() + " ";
+        return rule + " at most " + unit + Money.grouped(limit) + ". You can add up to " + unit
+                + Money.grouped(room.max(BigDecimal.ZERO)) + " " + when + ".";
+    }
+
     private MovementOutcome reject(Transaction txn, MovementCommand command, ErrorCode reason) {
+        return reject(txn, command, reason, null);
+    }
+
+    /** Returns normally, so the FAILED row commits. Throwing would roll it back. */
+    private MovementOutcome reject(Transaction txn, MovementCommand command, ErrorCode reason, String detail) {
         txn.fail(reason.name());
         audit.record(AuditAction.MOVEMENT_FAILED, command.userId(), null,
                 Map.of("transactionId", txn.getId(), "type", command.type().name(),
                         "amount", command.amount().toPlainString(), "reason", reason.name()));
-        return new MovementOutcome.Rejected(txn, reason);
+        return new MovementOutcome.Rejected(txn, reason, detail);
     }
 
     /** Wallet ids were resolved moments earlier, so a missing wallet here is an internal error. */

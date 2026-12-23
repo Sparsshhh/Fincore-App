@@ -17,6 +17,15 @@ class MoneyTest {
     }
 
     @Test
+    void amountsInMessagesUseIndianGrouping() {
+        assertThat(Money.grouped(BigDecimal.ZERO)).isEqualTo("0.00");
+        assertThat(Money.grouped(new BigDecimal("999.5"))).isEqualTo("999.50");
+        assertThat(Money.grouped(new BigDecimal("1000"))).isEqualTo("1,000.00");
+        assertThat(Money.grouped(new BigDecimal("100000.0000"))).isEqualTo("1,00,000.00");
+        assertThat(Money.grouped(new BigDecimal("12345678.90"))).isEqualTo("1,23,45,678.90");
+    }
+
+    @Test
     void itNeverRoundsAFigure_itRefusesInstead() {
         assertThatThrownBy(() -> Money.display(new BigDecimal("1.005"))).isInstanceOf(ArithmeticException.class);
     }

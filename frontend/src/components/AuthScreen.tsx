@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, type TokenResponse } from '../api';
+import { AuthBackdrop } from './AuthBackdrop';
 import { ErrorNotice } from './ErrorNotice';
 import { BrandMark } from './ui';
 
@@ -18,6 +19,10 @@ export function AuthScreen({ onSignedIn, notice }: Props) {
   const [error, setError] = useState<ApiError | null>(null);
 
   const registering = mode === 'register';
+
+  useEffect(() => {
+    document.title = `${registering ? 'Create your account' : 'Sign in'} – FinCore`;
+  }, [registering]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -44,6 +49,7 @@ export function AuthScreen({ onSignedIn, notice }: Props) {
 
   return (
     <main className="auth">
+      <AuthBackdrop />
       <div className="auth-panel">
         <div className="brand">
           <BrandMark />

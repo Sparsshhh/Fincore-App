@@ -23,6 +23,8 @@ public enum ErrorCode {
             "Too many login attempts. Please wait before trying again."),
     INSUFFICIENT_BALANCE(HttpStatus.UNPROCESSABLE_ENTITY, "The wallet balance is lower than the requested amount."),
     BALANCE_LIMIT_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "The resulting balance would exceed the maximum allowed."),
+    RECEIVER_LIMIT_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "The receiver's wallet cannot accept this amount."),
+    MONTHLY_TOPUP_LIMIT_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "This would pass the monthly top-up limit."),
     CURRENCY_MISMATCH(HttpStatus.UNPROCESSABLE_ENTITY, "The wallet currencies do not match."),
     TRY_AGAIN(HttpStatus.SERVICE_UNAVAILABLE, "The service is busy. Please retry."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong.");

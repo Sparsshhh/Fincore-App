@@ -146,7 +146,7 @@ class MovementServiceTest {
         Transaction txn = storedDeposit(AMOUNT);
         txn.fail("INSUFFICIENT_BALANCE");
         when(transactions.findByInitiatedByAndIdempotencyKey(USER_ID, "key-1")).thenReturn(Optional.empty());
-        when(executor.execute(any())).thenReturn(new MovementOutcome.Rejected(txn, ErrorCode.INSUFFICIENT_BALANCE));
+        when(executor.execute(any())).thenReturn(new MovementOutcome.Rejected(txn, ErrorCode.INSUFFICIENT_BALANCE, null));
 
         assertThatThrownBy(() -> service.deposit(USER_ID, AMOUNT, "key-1", null))
                 .isInstanceOfSatisfying(BusinessException.class,

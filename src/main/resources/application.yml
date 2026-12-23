@@ -88,7 +88,9 @@ fincore:
     # Turn it on only to try the API. Limits below apply when it is on.
     enabled: ${FINCORE_DEMO_DEPOSITS_ENABLED:false}
     max-amount: 10000.00               # the most one deposit may add
-    max-balance: 100000.00             # a deposit that would lift a wallet above this is refused
+    max-per-month: 200000.00           # top-ups per wallet in a calendar month, India time (decision 0050)
+  wallet:
+    max-balance: 200000.00             # the most a user wallet may hold; deposits and transfers past it are refused
   # Decision 0032. Each limit is "this many requests per window". Login and register are counted per client IP
   # address (they need no token), everything else per user. The counters are in memory, one set per instance.
   rate-limit:

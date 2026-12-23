@@ -8,11 +8,11 @@ A digital wallet backend built on a **double-entry ledger**. Users register, hol
 
 Java 21, Spring Boot, MySQL 8. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 410 backend tests pass on Java 21: 101 unit tests and 309 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 412 backend tests pass on Java 21: 103 unit tests and 309 integration tests that run against a real MySQL 8 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Screenshots
 
-| Sign in | Home: a passbook with the balance after every line |
+| Sign in | Home: the balance, where the money went, and recent payments |
 | --- | --- |
 | ![Sign in](docs/screenshots/sign-in.jpg) | ![Home](docs/screenshots/home.jpg) |
 
@@ -77,7 +77,7 @@ You need Docker. Nothing else (no Java, no Maven).
 docker compose up --build    # MySQL 8 and the app; ready in about 15 seconds
 ```
 
-**To try the money flow you must switch on demo deposits.** The deposit endpoint creates money out of nothing, so it does not exist unless you ask for it (decision 0031). Put `FINCORE_DEMO_DEPOSITS_ENABLED=true` in `.env` before `docker compose up`. Even then a deposit is limited to 10,000.00 and a wallet to 100,000.00 of deposited money. With the default (off) the path answers 404 and is absent from the API documentation.
+**To try the money flow you must switch on demo deposits.** The deposit endpoint creates money out of nothing, so it does not exist unless you ask for it (decision 0031). Put `FINCORE_DEMO_DEPOSITS_ENABLED=true` in `.env` before `docker compose up`. Even then one deposit is limited to ₹10,000 and top-ups to ₹2,00,000 in a calendar month. Separately, a wallet never holds more than ₹2,00,000, however the money arrives (decision 0050). With the default (off) the path answers 404 and is absent from the API documentation.
 
 Then open **http://localhost:8080** for the web app: create an account, add money, send it, and read your history and statement. To call the API directly instead, open **http://localhost:8080/swagger-ui/index.html**, register and log in with the two public endpoints, press **Authorize**, paste the access token, and every other endpoint works. Money movements need an `Idempotency-Key` header (any UUID).
 
@@ -123,7 +123,7 @@ npm run build                # type check and production build into frontend/dis
 npm run dev                  # http://localhost:5173 with hot reload; /api is proxied to the app on 8080
 ```
 
-Then `mvn package` (from the project root) puts the build into `target/fincore.jar`. A passbook-style dashboard (decisions 0039 and 0041): a sidebar on desktop and a bottom tab bar on phones; Home with the balance, quick actions, money in and out for the last 30 days (`GET /api/v1/wallet/summary`) and recent activity; Send, Add money and Withdraw as details, review and confirm steps, with recent recipients and quick amounts; Activity grouped by day, with a filter and a detail view for each payment; and the Statement. Both lists are read page by page with the server's cursor. Light and dark follow the system setting.
+Then `mvn package` (from the project root) puts the build into `target/fincore.jar`. A dashboard in a soft sage theme (decisions 0039, 0041 and 0049): a sidebar on desktop and a bottom tab bar on phones; Home with the balance (which can be hidden), quick actions, where the money went, recent payments, and money in and out for the last 30 days (`GET /api/v1/wallet/summary`); Send, Add money and Withdraw as details, review and confirm steps, with recent recipients and quick amounts; Activity grouped by day, with shortcuts for people you paid, a filter and a detail view for each payment; and the Statement. Both lists are read page by page with the server's cursor. The rolling balance and the dotted sign-in background are copied from [React Bits](https://reactbits.dev) (licence in `frontend/src/components/reactbits/`). Light and dark follow the system setting.
 
 How it handles money and sessions:
 - **Amounts stay strings.** The form only checks their shape (at most 2 decimals, 0.01 to 1,000,000,000.00) and the server checks again. The page never does arithmetic on money.
@@ -353,14 +353,10 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 ## What is and is not verified
 
-**Not verified:** the new Compose `migrate` service (decision 0045) was checked with `docker compose config` and by running the same two steps with `scripts/run-local.sh`, but the app image was not built with it here (the build needs Maven Central from inside Docker), so its first real run is the CI image build and your first `docker compose up --build`.
-
-**Verified by running it:** all 410 backend tests and 50 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
+**Verified by running it:** all 412 backend tests and 50 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
 
 **Not verified:**
-- **The multi-stage `Dockerfile` build has not succeeded on the machine this was developed on.** Its first stage downloads Maven dependencies inside the container, and that network intercepts HTTPS, so Maven could not reach Maven Central. The stack above was verified by building the runtime stage from a jar built locally. On a normal network `docker compose up --build` should work, and the CI workflow builds the image on a clean runner, but that has not run yet.
-- **The GitHub Actions pipeline has never run.**
-- **No dependency vulnerability scan has been done,** and Spring Boot 3.5.7 and the `mysql:8.0` image tag may not be current. Move to supported versions before any deployment.
+- **There is no automated dependency scan.** A manual lookup on 2026-12-24 (osv.dev) left 5 advisories in the Java libraries, none judged to apply, and none in the npm packages. The `mysql:8.0` image tag may not be current. Move to supported versions before any deployment.
 - **Tests ran on Java 25 until decision 0038**, which hid a real bug (decision 0035: the clock failed on Java 21 only, so login was broken in the image while every test passed). Now the pom refuses to build on anything but Java 21, the version of the image and CI, and the whole suite passes on it.
 
 ## Known limits (accepted for v1, on purpose)

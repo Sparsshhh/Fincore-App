@@ -27,7 +27,27 @@ export function Shell({ session, onSignOut }: { session: Session; onSignOut: (no
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [summary, setSummary] = useState<WalletSummary | null>(null);
   const [walletError, setWalletError] = useState<ApiError | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const [payee, setPayee] = useState('');
   const { token } = session;
+
+  useEffect(() => {
+    document.title = `${NAV.find((entry) => entry.route === route)?.label} – FinCore`;
+    window.scrollTo(0, 0); // every page starts at its top, also the first one after a scrolled sign-in page
+  }, [route]);
+
+  // A friend picked for paying is used once: leaving the send page forgets them.
+  useEffect(() => {
+    if (route !== 'send') setPayee('');
+  }, [route]);
+
+  const pay = useCallback(
+    (email: string) => {
+      setPayee(email);
+      go('send');
+    },
+    [go],
+  );
 
   const authed = useCallback(
     <T,>(call: Promise<T>): Promise<T> =>
@@ -66,8 +86,8 @@ export function Shell({ session, onSignOut }: { session: Session; onSignOut: (no
   }, [token, version, route, seen, authed]);
 
   const tools = useMemo<SessionTools>(
-    () => ({ session, authed, moved: () => setVersion((v) => v + 1), version, go, signOut: onSignOut }),
-    [session, authed, version, go, onSignOut],
+    () => ({ session, authed, moved: () => setVersion((v) => v + 1), version, go, pay, signOut: onSignOut }),
+    [session, authed, version, go, pay, onSignOut],
   );
 
   const name = displayName(session.email);
@@ -116,8 +136,8 @@ export function Shell({ session, onSignOut }: { session: Session; onSignOut: (no
         </header>
 
         <main className="main">
-          {route === 'home' && <HomePage wallet={wallet} summary={summary} walletError={walletError} />}
-          {(route === 'send' || route === 'add' || route === 'withdraw') && <MovePage key={route} mode={route} wallet={wallet} />}
+          {route === 'home' && <HomePage wallet={wallet} summary={summary} walletError={walletError} hidden={hidden} onToggleHidden={() => setHidden((h) => !h)} />}
+          {(route === 'send' || route === 'add' || route === 'withdraw') && <MovePage key={route} mode={route} wallet={wallet} payee={payee} />}
           {route === 'activity' && <ActivityPage />}
           {route === 'statement' && <StatementPage currency={wallet?.currency ?? 'INR'} />}
         </main>

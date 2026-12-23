@@ -1,5 +1,6 @@
-import { ArrowLeft } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { ArrowLeft, Check } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { api, ApiError, type Transaction, type Wallet } from '../../api';
 import { looksLikeEmail, movePair, pairOf, recentRecipients } from '../../activity';
 import { useIdempotencyKey } from '../../hooks';
@@ -11,7 +12,7 @@ import { PageHeader, Pair } from '../ui';
 type Mode = 'send' | 'add' | 'withdraw';
 type Step = 'form' | 'review' | 'done';
 
-const COPY: Record<Mode, { title: string; subtitle: string; lead: string; confirm: string; done: string; again: string; notePlaceholder: string }> = {
+const COPY: Record<Mode, { title: string; subtitle: string; lead: string; confirm: string; done: string; quip: string; again: string; notePlaceholder: string }> = {
   send: {
     title: 'Send money',
     notePlaceholder: 'What is this for? For example, dinner on Friday',
@@ -19,6 +20,7 @@ const COPY: Record<Mode, { title: string; subtitle: string; lead: string; confir
     lead: 'You are sending',
     confirm: 'Confirm and send',
     done: 'sent',
+    quip: 'sent. no notes.',
     again: 'Send again',
   },
   add: {
@@ -28,6 +30,7 @@ const COPY: Record<Mode, { title: string; subtitle: string; lead: string; confir
     lead: 'You are adding',
     confirm: 'Confirm and add',
     done: 'added to your wallet',
+    quip: 'topped up. love to see it.',
     again: 'Add more',
   },
   withdraw: {
@@ -37,6 +40,7 @@ const COPY: Record<Mode, { title: string; subtitle: string; lead: string; confir
     lead: 'You are withdrawing',
     confirm: 'Confirm and withdraw',
     done: 'withdrawn',
+    quip: 'cashed out. enjoy.',
     again: 'Withdraw again',
   },
 };
@@ -49,12 +53,12 @@ const QUICK_AMOUNTS = ['100', '500', '1000', '5000'];
  * the user confirms. The Idempotency-Key is kept for a retry after a failure that may not have been final, so pressing
  * Confirm again never moves money twice (see useIdempotencyKey).
  */
-export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }) {
+export function MovePage({ mode, wallet, payee }: { mode: Mode; wallet: Wallet | null; payee: string }) {
   const { session, authed, moved, go } = useSession();
   const copy = COPY[mode];
   const [step, setStep] = useState<Step>('form');
   const [amount, setAmount] = useState('');
-  const [receiver, setReceiver] = useState('');
+  const [receiver, setReceiver] = useState(payee);
   const [remarks, setRemarks] = useState('');
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,6 +66,14 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
   const [result, setResult] = useState<Transaction | null>(null);
   const [recipients, setRecipients] = useState<string[]>([]);
   const key = useIdempotencyKey();
+
+  // A new step replaces the whole screen, so focus is moved onto it: it is read out, and the keyboard carries on there.
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    document.querySelector<HTMLElement>('[data-step-focus]')?.focus();
+  }, [step]);
 
   useEffect(() => {
     if (mode !== 'send') return;
@@ -93,8 +105,11 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
 
   function review(event: FormEvent) {
     event.preventDefault();
-    setTried(true);
-    if (amountError || receiverError) return;
+    flushSync(() => setTried(true)); // the error text must be on the field before focus lands on it
+    if (amountError || receiverError) {
+      document.getElementById(receiverError ? 'receiver' : 'amount')?.focus();
+      return;
+    }
     setStep('review');
   }
 
@@ -146,13 +161,16 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
   if (step === 'done' && result) {
     return (
       <div className="page page-narrow">
-        <section className="card done-card" aria-live="polite">
-          <span className="stamp stamp-ok">Posted</span>
-          <h1 className="done-amount">{formatMoney(result.amount, result.currency)}</h1>
-          <p className="text-2">
+        <section className="card done-card" data-step-focus tabIndex={-1} aria-labelledby="done-amount done-text">
+          <span className="done-icon" aria-hidden="true">
+            <Check size={26} strokeWidth={2} />
+          </span>
+          <h1 id="done-amount" className="done-amount">{formatMoney(result.amount, result.currency)}</h1>
+          <p id="done-text" className="text-2">
             {copy.done}
             {result.counterpartyEmail ? ` to ${result.counterpartyEmail}` : ''}
           </p>
+          <p className="quip">{copy.quip}</p>
           <Pair from={pairOf(result).from} to={pairOf(result).to} amount={result.amount} />
           <dl className="details details-compact">
             <div>
@@ -194,9 +212,9 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
           <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
           Edit
         </button>
-        <section className="card review-card" aria-labelledby="review-title">
+        <section className="card review-card" data-step-focus tabIndex={-1} aria-labelledby="review-title review-amount">
           <p id="review-title" className="label">{copy.lead}</p>
-          <p className="review-amount">{money}</p>
+          <p id="review-amount" className="review-amount">{money}</p>
           <Pair from={movePair(mode, receiver.trim()).from} to={movePair(mode, receiver.trim()).to} amount={amount.trim()} />
           {((mode !== 'add' && wallet) || remarks.trim()) && (
             <dl className="details">
@@ -233,17 +251,19 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
             <label htmlFor="receiver">To</label>
             <input
               id="receiver"
+              data-step-focus
               type="email"
               autoComplete="off"
               placeholder="name@example.com"
               maxLength={255}
               value={receiver}
               aria-invalid={tried && receiverError !== null}
+              aria-describedby={tried && receiverError ? 'receiver-error' : undefined}
               onChange={(e) => edit(() => setReceiver(e.target.value))}
             />
-            {tried && receiverError && <small className="field-error">{receiverError}</small>}
+            {tried && receiverError && <small id="receiver-error" className="field-error">{receiverError}</small>}
             {recipients.length > 0 && (
-              <div className="chips" aria-label="Recent recipients">
+              <div className="chips" role="group" aria-label="Recent recipients">
                 {recipients.map((email) => (
                   <button key={email} type="button" className="chip" onClick={() => edit(() => setReceiver(email))}>
                     {email}
@@ -260,16 +280,18 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
             <span aria-hidden="true">₹</span>
             <input
               id="amount"
+              data-step-focus={mode === 'send' ? undefined : true}
               inputMode="decimal"
               autoComplete="off"
               placeholder="0.00"
               value={amount}
               aria-invalid={tried && amountError !== null}
+              aria-describedby={tried && amountError ? 'amount-error' : undefined}
               onChange={(e) => edit(() => setAmount(e.target.value))}
             />
           </div>
-          {tried && amountError && <small className="field-error">{amountError}</small>}
-          <div className="chips" aria-label="Quick amounts">
+          {tried && amountError && <small id="amount-error" className="field-error">{amountError}</small>}
+          <div className="chips" role="group" aria-label="Quick amounts">
             {QUICK_AMOUNTS.map((value) => (
               <button key={value} type="button" className="chip" onClick={() => edit(() => setAmount(addToAmount(amount, value)))}>
                 {formatMoney(value, currency).replace('.00', '')}

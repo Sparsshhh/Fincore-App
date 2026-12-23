@@ -26,7 +26,7 @@ export function StatementPage({ currency }: { currency: string }) {
         </div>
         {firstLoad && <SkeletonRows rows={6} />}
         {!list.loading && !list.error && list.items.length === 0 && (
-          <EmptyState icon={FileText} title="No entries yet" text="Each completed payment adds a line here." />
+          <EmptyState icon={FileText} title="Nothing on the books yet" text="Each completed payment adds a line here." />
         )}
         {list.items.length > 0 && (
           <ol className="pb-rows">

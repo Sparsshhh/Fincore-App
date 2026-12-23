@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test;
 
 class DemoDepositPropertiesTest {
 
-    private static DemoDepositProperties with(String maxAmount, String maxBalance) {
-        return new DemoDepositProperties(true, new BigDecimal(maxAmount), new BigDecimal(maxBalance));
+    private static DemoDepositProperties with(String maxAmount, String maxPerMonth) {
+        return new DemoDepositProperties(true, new BigDecimal(maxAmount), new BigDecimal(maxPerMonth));
     }
 
     @Test
@@ -24,7 +24,8 @@ class DemoDepositPropertiesTest {
         assertThatThrownBy(() -> with("0", "100000.00")).hasMessageContaining("max-amount");
         assertThatThrownBy(() -> with("-5.00", "100000.00")).hasMessageContaining("max-amount");
         assertThatThrownBy(() -> with("10000.005", "100000.00")).hasMessageContaining("max-amount");
-        assertThatThrownBy(() -> with("10000.00", "0.001")).hasMessageContaining("max-balance");
+        assertThatThrownBy(() -> with("10000.00", "0.001")).hasMessageContaining("max-per-month");
+        assertThatThrownBy(() -> new WalletLimitProperties(new BigDecimal("0"))).hasMessageContaining("wallet.max-balance");
         assertThatThrownBy(() -> new DemoDepositProperties(true, null, new BigDecimal("1.00")))
                 .hasMessageContaining("max-amount");
     }

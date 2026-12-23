@@ -150,7 +150,9 @@ public class MovementService {
             }
             case MovementOutcome.Rejected r -> {
                 metrics.movement(type.name(), "rejected", r.reason().name());
-                throw new BusinessException(r.reason());
+                throw r.detail() == null
+                        ? new BusinessException(r.reason())
+                        : new BusinessException(r.reason(), r.detail());
             }
         };
     }
