@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, newIdempotencyKey, type CursorPage } from './api';
-import { forgetKey, keyFor } from './retryKey';
+import { forgetKey, hasKey, keyFor } from './retryKey';
 import { ROUTES, type Route } from './session';
 
 /**
@@ -104,6 +104,7 @@ export function useIdempotencyKey() {
   return {
     /** `scope` describes the payment (who, what, how much, which note); the same scope gets the same key. */
     current: (scope: string): string => keyFor(sessionStorage, scope, newIdempotencyKey),
-    reset: (): void => forgetKey(sessionStorage),
+    reset: (scope: string): void => forgetKey(sessionStorage, scope),
+    stored: (scope: string): boolean => hasKey(sessionStorage, scope),
   };
 }

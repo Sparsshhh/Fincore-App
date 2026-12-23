@@ -5,6 +5,7 @@ import { api, ApiError, type Transaction, type Wallet } from '../../api';
 import { looksLikeEmail, movePair, pairOf, recentRecipients } from '../../activity';
 import { useIdempotencyKey } from '../../hooks';
 import { addToAmount, amountProblem, formatMoney, formatWhen } from '../../money';
+import { keepsKey, scopeOf } from '../../retryKey';
 import { useSession } from '../../session';
 import { ErrorNotice } from '../ErrorNotice';
 import { PageHeader, Pair } from '../ui';
@@ -64,6 +65,7 @@ export function MovePage({ mode, wallet, payee }: { mode: Mode; wallet: Wallet |
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<Transaction | null>(null);
+  const [retried, setRetried] = useState(false);
   const [recipients, setRecipients] = useState<string[]>([]);
   const key = useIdempotencyKey();
 
@@ -116,9 +118,10 @@ export function MovePage({ mode, wallet, payee }: { mode: Mode; wallet: Wallet |
   async function confirm() {
     setBusy(true);
     setError(null);
+    const value = amount.trim();
+    const scope = scopeOf(session.email, mode, receiver, value, remarks);
     try {
-      const value = amount.trim();
-      const scope = [session.email, mode, receiver.trim().toLowerCase(), value, remarks.trim()].join('|');
+      const again = key.stored(scope); // the server then answers with the first try's payment, if that one arrived
       const call =
         mode === 'send'
           ? api.transfer(session.token, receiver.trim(), value, key.current(scope), remarks)
@@ -126,17 +129,15 @@ export function MovePage({ mode, wallet, payee }: { mode: Mode; wallet: Wallet |
             ? api.deposit(session.token, value, key.current(scope), remarks)
             : api.withdraw(session.token, value, key.current(scope), remarks);
       const transaction = await authed(call);
-      key.reset();
+      key.reset(scope);
       setResult(transaction);
+      setRetried(again);
       setStep('done');
       moved();
     } catch (caught) {
       const failure = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN', String(caught));
-      if (!failure.retryable) {
-        // A 401 (expired sign-in) says nothing about an earlier attempt, so its key is kept for after signing in.
-        if (failure.status !== 401) key.reset();
-        moved(); // a refused movement is stored too, and shows in the activity
-      }
+      if (!keepsKey(failure)) key.reset(scope);
+      if (!failure.retryable) moved(); // a refused movement is stored too, and shows in the activity
       setError(
         mode === 'add' && failure.status === 404
           ? new ApiError(404, 'DEMO_DEPOSITS_OFF', 'Adding money is switched off on this server.', [], failure.requestId)
@@ -155,13 +156,12 @@ export function MovePage({ mode, wallet, payee }: { mode: Mode; wallet: Wallet |
     setTried(false);
     setError(null);
     setResult(null);
-    key.reset();
   }
 
   if (step === 'done' && result) {
     return (
       <div className="page page-narrow">
-        <section className="card done-card" data-step-focus tabIndex={-1} aria-labelledby="done-amount done-text">
+        <section className="card done-card" data-step-focus tabIndex={-1} aria-labelledby={retried ? 'done-amount done-text done-note' : 'done-amount done-text'}>
           <span className="done-icon" aria-hidden="true">
             <Check size={26} strokeWidth={2} />
           </span>
@@ -170,7 +170,14 @@ export function MovePage({ mode, wallet, payee }: { mode: Mode; wallet: Wallet |
             {copy.done}
             {result.counterpartyEmail ? ` to ${result.counterpartyEmail}` : ''}
           </p>
-          <p className="quip">{copy.quip}</p>
+          {retried ? (
+            <p id="done-note" className="notice">
+              You tried this before, so it went through only once, on {formatWhen(result.createdAt)}. If you meant to do it
+              twice, do it once more.
+            </p>
+          ) : (
+            <p className="quip">{copy.quip}</p>
+          )}
           <Pair from={pairOf(result).from} to={pairOf(result).to} amount={result.amount} />
           <dl className="details details-compact">
             <div>

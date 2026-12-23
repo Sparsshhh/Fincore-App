@@ -65,7 +65,7 @@ export function HomePage({ wallet, summary, walletError, hidden, onToggleHidden 
             <p className="text-2 small">From your latest payments</p>
           </div>
           {spent.length === 0 ? (
-            <p className="quip">{history ? 'nothing spent yet. rare.' : ' '}</p>
+            <p className="quip">{history ? 'nothing spent in these. rare.' : ' '}</p>
           ) : (
             <ul className="spend-list">
               {spent.map((row) => (
