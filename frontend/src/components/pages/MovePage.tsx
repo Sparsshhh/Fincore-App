@@ -87,8 +87,7 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
   const money = amountError ? '' : formatMoney(amount.trim(), currency);
 
   function edit(update: () => void) {
-    update();
-    key.reset(); // a different request needs a different key
+    update(); // the key is not dropped here: keyFor gives a different payment a different key by itself
     setError(null);
   }
 
@@ -119,7 +118,8 @@ export function MovePage({ mode, wallet }: { mode: Mode; wallet: Wallet | null }
     } catch (caught) {
       const failure = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN', String(caught));
       if (!failure.retryable) {
-        key.reset();
+        // A 401 (expired sign-in) says nothing about an earlier attempt, so its key is kept for after signing in.
+        if (failure.status !== 401) key.reset();
         moved(); // a refused movement is stored too, and shows in the activity
       }
       setError(
