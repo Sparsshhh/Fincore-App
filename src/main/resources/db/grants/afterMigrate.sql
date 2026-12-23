@@ -13,18 +13,19 @@
 --   * no DELETE (except login_throttle), DROP, ALTER, CREATE, TRUNCATE or GRANT anywhere, and no access to
 --     flyway_schema_history.
 -- A new table gets NO access until it is listed here, which is the safe way round.
--- The REVOKE lines remove the table-wide UPDATE an older version of this file granted (GRANT only ever adds).
 -- Column-level UPDATE (decision 0047): even on the tables it may update, the service can change only the columns
 -- the code changes. It cannot alter a wallet's owner or currency, a transaction's amount, parties or key, or a
 -- user's email, password hash or role. (The entities mark every other column updatable = false to match.)
+-- This script only ever adds (decision 0048). It runs while the service may be answering requests, and a REVOKE
+-- followed by a GRANT leaves a moment with neither: a REVOKE on a table also removes its column grants.
+-- So taking a permission away is done once, by hand, with the service stopped. A database set up before decision
+-- 0047 still has table-wide UPDATE: as the owner, REVOKE UPDATE on users, wallets and transactions from the
+-- application user, then run the migrate step again to restore the column grants.
 GRANT SELECT, INSERT ON `${flyway:defaultSchema}`.users          TO '${app_user}'@'%';
-REVOKE UPDATE ON `${flyway:defaultSchema}`.users FROM '${app_user}'@'%';
 GRANT UPDATE (status) ON `${flyway:defaultSchema}`.users         TO '${app_user}'@'%';
 GRANT SELECT, INSERT ON `${flyway:defaultSchema}`.wallets        TO '${app_user}'@'%';
-REVOKE UPDATE ON `${flyway:defaultSchema}`.wallets FROM '${app_user}'@'%';
 GRANT UPDATE (balance) ON `${flyway:defaultSchema}`.wallets      TO '${app_user}'@'%';
 GRANT SELECT, INSERT ON `${flyway:defaultSchema}`.transactions   TO '${app_user}'@'%';
-REVOKE UPDATE ON `${flyway:defaultSchema}`.transactions FROM '${app_user}'@'%';
 GRANT UPDATE (status, failure_reason, completed_at) ON `${flyway:defaultSchema}`.transactions TO '${app_user}'@'%';
 GRANT SELECT, INSERT         ON `${flyway:defaultSchema}`.ledger_entries TO '${app_user}'@'%';
 GRANT SELECT, INSERT         ON `${flyway:defaultSchema}`.audit_logs     TO '${app_user}'@'%';

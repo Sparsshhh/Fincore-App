@@ -268,6 +268,12 @@ Three findings from the whole-project review (decision 0040 and the panel notes)
 - **Web app and docs tidy-up:** the README and this file now describe the admin endpoints as read plus two audited actions, and the grants as column-level. I did not find web app code to remove: the strict TypeScript build (unused locals and parameters are errors) and 50 tests pass. No admin screen was built; the new endpoints are API-only.
 - **Review findings:** all of them are now closed or recorded, except the limits named above.
 
+## 0048 The grants script only adds
+
+- **No REVOKE in `afterMigrate.sql`.** It runs on every migrate step, possibly while a service is answering requests. A table-level `REVOKE UPDATE` also removes that table's column grants, so between it and the next `GRANT` the service could not update `users`, `wallets` or `transactions`, and a payment in that moment failed and rolled back. Reproduced by `DatabasePrivilegesIT.reapplyingTheGrantsNeverInterruptsARunningService`, which applies the script one statement at a time and uses the service account after each.
+- **Why not revoke only when needed:** the migration account cannot see another account's privileges (checked on MySQL 8: `information_schema.TABLE_PRIVILEGES` returns nothing for it), so the check would silently never revoke, and granting it read access to `mysql.*` would widen it.
+- **Cost:** a database set up before 0047 keeps table-wide `UPDATE` until the owner revokes it once, with the service stopped, then runs the migrate step again. Removing any permission is done the same way from now on.
+
 ## 0012 Accepted gaps, recorded on purpose
 - Registration reveals whether an email exists (409 `EMAIL_TAKEN`, and it is faster than a real registration). Login does not.
 - The audit log records the connection address. Behind a proxy that is the proxy's address; fixing it needs `server.forward-headers-strategy` and a trusted-proxy list, otherwise clients can spoof the value.

@@ -1,10 +1,13 @@
 package com.sparsh.fincore;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sparsh.fincore.support.AbstractIntegrationTest;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 
 /**
@@ -92,6 +95,31 @@ class DatabasePrivilegesIT extends AbstractIntegrationTest {
         assertDenied("ALTER TABLE login_throttle ADD COLUMN x INT");
         assertDenied("DROP TABLE login_throttle");
         assertDenied("TRUNCATE TABLE login_throttle");
+    }
+
+    /**
+     * The grants run again on every migrate step, possibly while a service is answering requests, so no statement
+     * in the script may take away, even for a moment, something that service needs.
+     */
+    @Test
+    void reapplyingTheGrantsNeverInterruptsARunningService() throws Exception {
+        String script = new ClassPathResource("db/grants/afterMigrate.sql").getContentAsString(StandardCharsets.UTF_8)
+                .replace("${flyway:defaultSchema}", jdbc.queryForObject("SELECT DATABASE()", String.class))
+                .replace("${app_user}", appJdbc.queryForObject("SELECT SUBSTRING_INDEX(USER(), '@', 1)", String.class))
+                .replaceAll("(?m)^\\s*--.*$", "");
+        for (String statement : script.split(";")) {
+            if (statement.isBlank()) {
+                continue;
+            }
+            jdbc.execute(statement);
+            assertThatCode(() -> {
+                appJdbc.update("UPDATE users SET status = status WHERE 1 = 0");
+                appJdbc.update("UPDATE wallets SET balance = balance WHERE 1 = 0");
+                appJdbc.update("UPDATE transactions SET status = status, failure_reason = failure_reason, "
+                        + "completed_at = completed_at WHERE 1 = 0");
+                appJdbc.update("UPDATE login_throttle SET attempts = attempts WHERE 1 = 0");
+            }).as("after: " + statement.strip()).doesNotThrowAnyException();
+        }
     }
 
     @Test
