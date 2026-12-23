@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from './api';
-import { dayLabel, displayName, greeting, groupByDay, kindOf, looksLikeEmail, movePair, pairOf, recentRecipients, titleOf, whereItWent, balanceQuip } from './activity';
+import { dayLabel, displayName, greeting, groupByDay, headingOf, kindOf, looksLikeEmail, movePair, pairOf, recentRecipients, titleOf, whereItWent, balanceQuip } from './activity';
 
 function tx(overrides: Partial<Transaction>): Transaction {
   return {
@@ -20,6 +20,12 @@ function tx(overrides: Partial<Transaction>): Transaction {
 }
 
 describe('kindOf and titleOf', () => {
+  it('never heads a refused payment as money that moved', () => {
+    const refused = [tx({ status: 'FAILED' }), tx({ type: 'WITHDRAWAL', status: 'FAILED' })];
+    expect(refused.map(headingOf)).toEqual(['Payment refused', 'Withdrawal refused']);
+    expect(headingOf(tx({}))).toBe('Money sent');
+  });
+
   it('describe each movement from the user side', () => {
     expect(kindOf(tx({}))).toBe('sent');
     expect(titleOf(tx({}))).toBe('To bob@example.com');

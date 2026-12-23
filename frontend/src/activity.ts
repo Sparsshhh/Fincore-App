@@ -30,6 +30,14 @@ export function titleOf(t: Transaction): string {
   }
 }
 
+const HEADINGS = { sent: 'Money sent', received: 'Money received', added: 'Money added', withdrawn: 'Withdrawal' } as const;
+
+/** The heading of a payment's details. Only its sender ever sees a refused one: a transfer or a withdrawal. */
+export function headingOf(t: Transaction): string {
+  if (t.status === 'FAILED') return t.type === 'WITHDRAWAL' ? 'Withdrawal refused' : 'Payment refused';
+  return HEADINGS[kindOf(t)];
+}
+
 /** Money leaving the wallet is shown with a minus sign; a refused movement moved nothing either way. */
 export function isOutgoing(t: Transaction): boolean {
   return t.direction === 'SENT';

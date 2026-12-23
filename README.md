@@ -353,7 +353,7 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 ## What is and is not verified
 
-**Verified by running it:** all 412 backend tests and 50 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
+**Verified by running it:** all 412 backend tests and 51 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035.
 
 **Not verified:**
 - **There is no automated dependency scan.** A manual lookup on 2026-12-24 (osv.dev) left 5 advisories in the Java libraries, none judged to apply, and none in the npm packages. The `mysql:8.0` image tag may not be current. Move to supported versions before any deployment.

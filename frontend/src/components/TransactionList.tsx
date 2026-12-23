@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Transaction } from '../api';
-import { kindOf, pairOf, titleOf } from '../activity';
+import { headingOf, pairOf, titleOf } from '../activity';
 import { describeFailure, formatTime, formatWhen } from '../money';
 import { Amount, Pair } from './ui';
 
@@ -27,7 +27,6 @@ export function TransactionRow({ transaction: t, onSelect, showDate = false }: {
   );
 }
 
-const TYPE_TEXT = { sent: 'Money sent', received: 'Money received', added: 'Money added', withdrawn: 'Withdrawal' } as const;
 
 /**
  * The full record of one payment, in a modal dialog. Open while `transaction` is set. Every way of closing it (the X,
@@ -61,7 +60,7 @@ export function TransactionDialog({ transaction: t, onClose }: { transaction: Tr
       {t && sides && (
         <div className="dialog-body">
           <div className="dialog-head">
-            <h2 id="tx-dialog-title">{TYPE_TEXT[kindOf(t)]}</h2>
+            <h2 id="tx-dialog-title">{headingOf(t)}</h2>
             <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
               <X size={18} strokeWidth={1.75} />
             </button>
