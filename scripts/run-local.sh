@@ -7,6 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 export FINCORE_MYSQL_PORT="${FINCORE_MYSQL_PORT:-3307}"
+# This machine only: demo deposits are on and traffic is plain HTTP, so the network has no business reaching it.
+# To try it from another device on a network you trust: SERVER_ADDRESS=0.0.0.0 ./scripts/run-local.sh
+export SERVER_ADDRESS="${SERVER_ADDRESS:-127.0.0.1}"
 
 docker compose up -d --build mysql
 echo "Waiting for MySQL to be healthy..."
