@@ -32,3 +32,11 @@ updates:
       - dependency-name: eclipse-temurin
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+  # The database image. Staying on the 8.4 LTS line; a new major is a project of its own.
+  - package-ecosystem: docker
+    directory: /docker/mysql
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: mysql
+        update-types: ["version-update:semver-major"]

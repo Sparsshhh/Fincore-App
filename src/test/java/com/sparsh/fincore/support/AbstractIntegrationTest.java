@@ -50,7 +50,7 @@ public abstract class AbstractIntegrationTest {
     static final String APP_USER = "fincore_app";
     static final String APP_PASSWORD = "app-test-password";
 
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
+    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
             .withEnv("TZ", "UTC")
             .withEnv("FINCORE_MIGRATION_USER", OWNER_USER)
             .withEnv("FINCORE_MIGRATION_PASSWORD", OWNER_PASSWORD)

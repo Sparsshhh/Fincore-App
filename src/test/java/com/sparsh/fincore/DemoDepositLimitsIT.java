@@ -5,6 +5,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.sparsh.fincore.support.AbstractIntegrationTest;
+import com.sparsh.fincore.support.ConcurrentRunner;
+import com.sparsh.fincore.support.ConcurrentRunner.Outcome;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -73,6 +79,32 @@ class DemoDepositLimitsIT extends AbstractIntegrationTest {
 
         jdbc.update("UPDATE transactions SET created_at = created_at - INTERVAL 40 DAY WHERE type = 'DEPOSIT'");
         deposit(bob, "next-month", "1.00").andExpect(status().isOk());
+    }
+
+    /**
+     * The monthly total is a plain read. It is current only because the first plain read of the movement comes after
+     * the wallet lock: MySQL keeps showing a transaction what it saw then. The wallet is emptied first, so that the
+     * balance limit cannot hide a stale total.
+     */
+    @RepeatedTest(3)
+    void parallelTopUps_cannotPassTheMonthlyLimitTogether() throws Exception {
+        String token = registerAndLogin("cat@example.com", PASSWORD);
+        for (int i = 0; i < 19; i++) {
+            deposit(token, "c" + i, "10000.00").andExpect(status().isOk());
+        }
+        withdraw(token, "empty", "190000.00").andExpect(status().isOk());
+
+        List<Callable<Integer>> tasks = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            String key = "p" + i;
+            tasks.add(() -> deposit(token, key, "5000.00").andReturn().getResponse().getStatus());
+        }
+        List<Outcome<Integer>> outcomes = ConcurrentRunner.runTogether(tasks);
+
+        // Room for 10,000 this month: two of the eight fit.
+        assertThat(outcomes).extracting(Outcome::value).containsExactlyInAnyOrder(200, 200, 422, 422, 422, 422, 422, 422);
+        assertThat(balanceOf("cat@example.com")).isEqualByComparingTo("10000");
+        assertBooksBalance();
     }
 
     @Test

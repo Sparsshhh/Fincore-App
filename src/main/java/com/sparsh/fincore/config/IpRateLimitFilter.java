@@ -9,6 +9,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.HexFormat;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -20,7 +24,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * the limit is refused before its body is parsed and before any password is hashed (a BCrypt hash is by far the
  * most expensive thing a public request can make this service do).
  * <p>
- * The address is ClientAddress.of(request): the TCP peer, never a header the caller can forge.
+ * The address is ClientAddress.of(request): the TCP peer, never a header the caller can forge. IPv6 is counted by
+ * its /64 network (the audit rows keep the full address).
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 4)
@@ -41,7 +46,7 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String name = limiterNameFor(request);
         if (name != null) {
-            RateLimiter.Decision decision = limiterNamed(name).tryAcquire(ClientAddress.of(request));
+            RateLimiter.Decision decision = limiterNamed(name).tryAcquire(countedAs(ClientAddress.of(request)));
             if (!decision.allowed()) {
                 metrics.rateLimited(name);
                 errors.rateLimited(request, response, decision);
@@ -50,6 +55,21 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
             RateLimitHeaders.apply(response, decision);
         }
         chain.doFilter(request, response);
+    }
+
+    /** One IPv6 machine is normally handed a whole /64, so the /64 is the client. IPv4 addresses count one by one. */
+    private static String countedAs(String address) {
+        if (address.indexOf(':') < 0) {
+            return address;
+        }
+        try {
+            InetAddress ip = InetAddress.getByName(address);   // a literal address, so no DNS lookup
+            return ip instanceof Inet6Address
+                    ? HexFormat.of().formatHex(ip.getAddress(), 0, 8) + "/64"
+                    : ip.getHostAddress();                      // an IPv4 address written the IPv6 way
+        } catch (UnknownHostException e) {
+            return address;
+        }
     }
 
     /** "login" or "register" for the two limited paths, else null. The name is also the metric's tag. */

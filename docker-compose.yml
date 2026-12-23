@@ -3,8 +3,8 @@
 # Then:         docker compose up --build
 services:
   mysql:
-    build: ./docker/mysql                # mysql:8.0 plus the script that creates the two database accounts
-    image: fincore-mysql:8.0
+    build: ./docker/mysql                # mysql:8.4 plus the script that creates the two database accounts
+    image: fincore-mysql:8.4
     environment:
       TZ: UTC
       MYSQL_DATABASE: fincore

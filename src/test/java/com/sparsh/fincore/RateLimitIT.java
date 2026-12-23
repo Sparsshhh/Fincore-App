@@ -99,6 +99,17 @@ class RateLimitIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void ipv6AddressesInOne64ShareOneAllowance_andTheNext64HasItsOwn() throws Exception {
+        for (String sameNetwork : new String[] {"2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:2:aaaa::3"}) {
+            loginFrom(sameNetwork, "nobody@example.com", PASSWORD).andExpect(status().isUnauthorized());
+        }
+
+        loginFrom("2001:db8:1:2:ffff:ffff:ffff:ffff", "nobody@example.com", PASSWORD)
+                .andExpect(status().isTooManyRequests());
+        loginFrom("2001:db8:1:3::1", "nobody@example.com", PASSWORD).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void aRefusedLoginDoesNoWork_noPasswordCheckNoAuditRowNoLockoutCount() throws Exception {
         String address = freshAddress();
         for (int i = 0; i < 3; i++) {

@@ -17,9 +17,12 @@ public interface WalletRepository extends JpaRepository<Wallet, Long> {
      */
     Optional<Wallet> findByUserIdAndCurrencyAndType(Long userId, String currency, WalletType type);
 
-    /** The ids of the system wallet's shards for a currency, in shard order (index i is shard i). Plain read. */
-    @Query("select w.id from Wallet w where w.type = com.sparsh.fincore.wallet.WalletType.SYSTEM "
-            + "and w.currency = :currency order by w.shard")
+    /**
+     * The ids of the system wallet's shards for a currency, in shard order (index i is shard i). Plain read.
+     * Native because system_currency (set only on SYSTEM rows) is the indexed column; filtering on type and currency
+     * reads every wallet, and this runs on every deposit and withdrawal.
+     */
+    @Query(value = "SELECT id FROM wallets WHERE system_currency = :currency ORDER BY shard", nativeQuery = true)
     List<Long> findSystemWalletIds(@Param("currency") String currency);
 
     /** Who owns these wallets, for showing the other side of a transfer. Plain read, no lock. */
