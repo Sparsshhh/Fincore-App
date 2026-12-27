@@ -38,7 +38,7 @@ flowchart LR
         Recon["Reconciliation job<br/>nightly, five checks"]
         Metrics["Prometheus metrics"]
     end
-    Executor --> DB[("MySQL 8<br/>users, wallets, transactions,<br/>ledger entries, audit log")]
+    Executor --> DB[("MySQL 8.4<br/>users, wallets, transactions,<br/>ledger entries, audit log")]
     Recon --> DB
 ```
 
@@ -127,8 +127,8 @@ npm run dev                  # http://localhost:5173 with hot reload; /api is pr
 Then `mvn package` (from the project root) puts the build into `target/fincore.jar`. A dashboard in a soft sage theme (decisions 0039, 0041 and 0049): a sidebar on desktop and a bottom tab bar on phones; Home with the balance (which can be hidden), quick actions, where the money went, recent payments, and money in and out for the last 30 days (`GET /api/v1/wallet/summary`); Send, Add money and Withdraw as details, review and confirm steps, with recent recipients and quick amounts; Activity grouped by day, with shortcuts for people you paid, a filter and a detail view for each payment; and the Statement. Both lists are read page by page with the server's cursor. The rolling balance and the dotted sign-in background are copied from [React Bits](https://reactbits.dev) (licence in `frontend/src/components/reactbits/`). Light and dark follow the system setting.
 
 How it handles money and sessions:
-- **Amounts stay strings.** The form only checks their shape (at most 2 decimals, 0.01 to 1,000,000,000.00) and the server checks again. The page never does arithmetic on money.
-- **Retries are safe.** Each movement gets an `Idempotency-Key`. After a network failure, a 5xx or a 429 the same key is reused, so pressing the button again returns the stored result instead of moving money twice. A new key is made after a definite answer or when the form changes.
+- **Amounts stay strings.** The form only checks their shape (at most 2 decimals, 0.01 to 1,000,000,000.00) and the server checks again. The few sums the page makes itself (quick amounts adding up, "where it went") are done in whole paise.
+- **Retries are safe.** Each payment gets its own `Idempotency-Key`, kept in the tab until the server gives a definite answer. After a network failure, a 5xx, a 429 or an expired sign-in the same payment reuses it, even if other payments were made in between, so confirming again returns the stored result instead of moving money twice, and the success screen says it went through only once.
 - **The token lives in memory only**, not in `localStorage` or a cookie, so a script injected into the page cannot read it from storage. The cost: a reload signs you out, and so does the end of the 15-minute token (there is no refresh token yet). A 401 from the API also signs you out with a message.
 - **Errors show the server's own message and its request id** ("Reference: ..."), so a problem a user reports can be found in the log.
 - **The balance is read again** after every movement, on every tab change and when you come back to the window, since money can arrive from someone else.
@@ -326,7 +326,7 @@ com.sparsh.fincore
 ├── admin      admin views, and two audited operator actions
 └── common     error model, handler, cursor, money formatting, metrics, current-user helper
 frontend/                         the web app: React + TypeScript + Vite (src/api.ts is the one API client)
-src/main/resources/db/migration   V1 to V6: the schema, versioned (Hibernate only validates it)
+src/main/resources/db/migration   V1 to V8: the schema, versioned (Hibernate only validates it)
 docs/decisions.md                 every design decision, its reason, and the accepted gaps
 docs/capacity.md                  the capacity estimate: requests a second, storage a year, what breaks first
 loadtest/LoadTest.java            the load test
