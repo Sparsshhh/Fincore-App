@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from './api';
-import { dayLabel, displayName, greeting, groupByDay, headingOf, kindOf, looksLikeEmail, movePair, pairOf, recentRecipients, titleOf, whereItWent, balanceQuip } from './activity';
+import { dayLabel, displayName, greeting, groupByDay, headingOf, kindOf, looksLikeEmail, pairOf, recentRecipients, titleOf, ringOf, balanceQuip, limitOf } from './activity';
 
 function tx(overrides: Partial<Transaction>): Transaction {
   return {
@@ -28,9 +28,9 @@ describe('kindOf and titleOf', () => {
 
   it('describe each movement from the user side', () => {
     expect(kindOf(tx({}))).toBe('sent');
-    expect(titleOf(tx({}))).toBe('To bob@example.com');
+    expect(titleOf(tx({}))).toBe('To Bob');
     expect(kindOf(tx({ direction: 'RECEIVED' }))).toBe('received');
-    expect(titleOf(tx({ direction: 'RECEIVED' }))).toBe('From bob@example.com');
+    expect(titleOf(tx({ direction: 'RECEIVED' }))).toBe('From Bob');
     expect(titleOf(tx({ type: 'DEPOSIT', direction: 'RECEIVED', counterpartyEmail: null }))).toBe('Money added');
     expect(titleOf(tx({ type: 'WITHDRAWAL', counterpartyEmail: null }))).toBe('Withdrawal');
   });
@@ -103,20 +103,23 @@ describe('balanceQuip', () => {
   });
 });
 
-describe('whereItWent', () => {
-  it('totals completed outgoing payments per person, biggest first, without float drift', () => {
-    const list = [
-      tx({ counterpartyEmail: 'bob@example.com', amount: '0.10' }),
-      tx({ counterpartyEmail: 'bob@example.com', amount: '0.20' }),
-      tx({ type: 'WITHDRAWAL', counterpartyEmail: null, amount: '0.60' }),
-      tx({ counterpartyEmail: 'dan@example.com', amount: '9.00', status: 'FAILED' }),
-      tx({ counterpartyEmail: 'eve@example.com', amount: '9.00', direction: 'RECEIVED' }),
-    ];
-    expect(whereItWent(list)).toEqual([
-      { name: 'Withdrawn', amount: '0.60', share: 1 },
-      { name: 'bob@example.com', amount: '0.30', share: 0.5 },
+describe('ringOf', () => {
+  it('lays the parts end to end, with fixed colours and a sliver for a tiny one', () => {
+    const items = [{ email: 'bob@example.com', amount: '50.00' }, { email: null, amount: '30.00' }, { email: 'eve@example.com', amount: '0.10' }];
+    const parts = ringOf({ total: '100.00', items, other: '19.90' });
+    expect(parts.map((p) => [p.name, p.percent, p.hue])).toEqual([
+      ['bob@example.com', '50%', 1],
+      ['Withdrawn', '30%', 0],
+      ['eve@example.com', 'under 1%', 2],
+      ['Everyone else', '20%', 5],
     ]);
-    expect(whereItWent([])).toEqual([]);
+    expect(parts.map((p) => Math.round(p.start * 10) / 10)).toEqual([0, 50, 80, 80.1]);
+    expect(parts[2]!.length).toBe(0.4);
+  });
+
+  it('is one closed ring for a single receiver, and nothing without payments', () => {
+    expect(ringOf({ total: '5.00', items: [{ email: null, amount: '5.00' }], other: '0.00' })[0]).toMatchObject({ percent: '100%', length: 100 });
+    expect(ringOf({ total: '0.00', items: [], other: '0.00' })).toEqual([]);
   });
 });
 
@@ -129,10 +132,17 @@ describe('pairOf', () => {
   });
 });
 
-describe('movePair', () => {
-  it('names both sides before a payment is made', () => {
-    expect(movePair('send', 'bob@example.com')).toEqual({ from: 'Your wallet', to: 'bob@example.com' });
-    expect(movePair('add', '')).toEqual({ from: 'FinCore', to: 'Your wallet' });
-    expect(movePair('withdraw', '')).toEqual({ from: 'Your wallet', to: 'FinCore' });
+describe('limitOf', () => {
+  const spent = (spentThisMonth: string) => ({ spendingLimit: '1000.00', spentThisMonth });
+  it('warns from 80% and says when it is over, exactly at the edges', () => {
+    expect(limitOf(spent('799.99'))).toMatchObject({ state: 'fine', percent: 79, left: '200.01' });
+    expect(limitOf(spent('800.00'))).toMatchObject({ state: 'near', percent: 80 });
+    expect(limitOf(spent('1000.00'))).toMatchObject({ state: 'near', percent: 100, left: '0.00' });
+    expect(limitOf(spent('1000.01'))).toMatchObject({ state: 'over', left: '-0.01' });
+  });
+  it('counts a payment about to be made, and is nothing without a limit', () => {
+    expect(limitOf(spent('990.00'), '10')?.state).toBe('near');
+    expect(limitOf(spent('990.00'), '10.5')?.state).toBe('over');
+    expect(limitOf({ spendingLimit: null, spentThisMonth: '5.00' })).toBeNull();
   });
 });

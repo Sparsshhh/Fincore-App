@@ -83,6 +83,8 @@ logging:
 
 fincore:
   currency: INR
+  # Decision 0058. The refresh cookie is sent over HTTPS only. scripts/run-local.sh, which serves plain HTTP, says false.
+  secure-cookie: ${FINCORE_SECURE_COOKIE:true}
   demo-deposits:
     # Decision 0031. The deposit endpoint creates money out of nothing, so it does not exist unless this is true.
     # Turn it on only to try the API. Limits below apply when it is on.
@@ -98,7 +100,7 @@ fincore:
     login-window: 1m
     register-per-ip: 10
     register-window: 1h
-    per-user: 120                      # every authenticated request
+    per-user: 120                      # every authenticated request; refresh and logout, per client IP
     per-user-window: 1m
     movements-per-user: 30             # transfer, withdraw and deposit, on top of the general limit
     movements-window: 1m
@@ -110,7 +112,7 @@ fincore:
     max-attempts: 5
     window: 15m
     lock-duration: 15m
-    cleanup-cron: "0 */10 * * * *"     # removes finished rows; "-" disables it
+    cleanup-cron: "0 */10 * * * *"     # removes finished rows, and refresh tokens that ran out; "-" disables it
   reconciliation:
     cron: "0 0 2 * * *"                # nightly at 02:00 UTC (the job declares zone = UTC itself)
   jwt:

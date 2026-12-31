@@ -12,7 +12,7 @@ order of magnitude, not a measurement of a real deployment.** Change the assumpt
 | Daily active users (DAU) | 100,000 (10 %) | typical for a wallet people open when they pay |
 | Money movements per active user | 3 | transfers, withdrawals and top-ups |
 | Reads per active user (balance, statement, history) | 10 | looking, not paying |
-| Logins per active user | 2 | 15-minute tokens, no refresh token |
+| Logins per active user | 2 | an assumption from before the refresh token (decision 0058). Now a sign-in lasts 7 days, so password logins are fewer, and each visit adds a cheap refresh instead |
 | Peak against average | 3x | rule of thumb: peak is two to three times the average |
 | Seconds in a day | 100,000 | rounded from 86,400, so "per day / 100,000" is requests per second |
 
@@ -61,7 +61,7 @@ index size that become uncomfortable first, not the disk.
 
 | If traffic grows by | First thing to give | Reach for (HLD cheat sheet) |
 |---|---|---|
-| 10x (1 million active users) | login CPU: 60 logins a second is about 10 cores, so several app instances; the history query sorts one wallet's rows; tables near 1.3 TB a year | more stateless instances behind a load balancer; a shared rate-limit store; partition `audit_logs` and `transactions` by time and archive; composite indexes for the history query |
+| 10x (1 million active users) | login CPU: 60 logins a second is about 10 cores, so several app instances; tables near 1.3 TB a year | more stateless instances behind a load balancer; a shared rate-limit store; partition `audit_logs` and `transactions` by time and archive |
 | 100x | one primary for reads and writes (the system wallet row was first here; split into 16 shards by decision 0034, about 1,190 deposits a second measured; add shards by migration if one becomes hot) | read replicas for statements and history; a cache for balance display (never for the balance check itself); a queue and the outbox pattern for the audit trail and notifications |
 | a single region failing | everything, today | replicas in a second zone, tested backups (state the RPO and RTO first) |
 

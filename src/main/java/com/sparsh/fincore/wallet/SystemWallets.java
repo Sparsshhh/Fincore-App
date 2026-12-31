@@ -25,15 +25,26 @@ public class SystemWallets {
 
     private final WalletRepository wallets;
     private final String currency;
+    private volatile List<Long> shardIds;
 
     public SystemWallets(WalletRepository wallets, @Value("${fincore.currency}") String currency) {
         this.wallets = wallets;
         this.currency = currency;
     }
 
-    /** One indexed read of a few ids: the shard rows can be added by a migration, so they are not cached. */
+    /**
+     * The ids never change, so they are read once and kept (decision 0053). Shards added by a migration are used after a
+     * restart; until then an instance books on the shards it knows, which is just as correct.
+     */
     public Choice forUserWallet(long userWalletId) {
-        return choose(wallets.findSystemWalletIds(currency), userWalletId);
+        List<Long> known = shardIds;
+        if (known == null) {
+            known = wallets.findSystemWalletIds(currency);
+            Choice choice = choose(known, userWalletId);   // throws when there are none, so "none" is never kept
+            shardIds = known;
+            return choice;
+        }
+        return choose(known, userWalletId);
     }
 
     static Choice choose(List<Long> shardIds, long userWalletId) {

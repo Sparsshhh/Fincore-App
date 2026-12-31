@@ -4,7 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
- * The only requests that need no token: login, register, the health endpoint, the API documentation and the web
+ * The only requests that need no token: login, register, refresh and logout (they work from
+ * the cookie of decision 0058), the health endpoint, the API documentation and the web
  * app's own files (decision 0036).
  * Exact method and path.
  * One matcher is used for BOTH the authorization rule and the bearer-token resolver, so the two can never drift
@@ -23,7 +24,8 @@ final class PublicEndpoints implements RequestMatcher {
         String method = request.getMethod();
         String path = RequestPaths.of(request);   // the decoded path Spring routes on (decision 0040)
         if ("POST".equals(method)) {
-            return path.equals("/api/v1/auth/login") || path.equals("/api/v1/auth/register");
+            return path.equals("/api/v1/auth/login") || path.equals("/api/v1/auth/register")
+                    || path.equals("/api/v1/auth/refresh") || path.equals("/api/v1/auth/logout");
         }
         if ("GET".equals(method)) {
             return isWebAppPage(path) || path.equals("/favicon.svg") || path.startsWith("/assets/")

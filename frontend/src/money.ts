@@ -1,5 +1,5 @@
 // Amounts stay strings end to end. The browser only checks the shape (the server checks again, and is the authority)
-// and formats them for display; it never does arithmetic on money.
+// and formats them for display. The few sums it shows (minus, addToAmount) are done in whole paise.
 
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 const MAX_AMOUNT = 1_000_000_000; // the server's per-request maximum, 1,000,000,000.00
@@ -24,6 +24,31 @@ export function addToAmount(current: string, add: string): string {
   return text.endsWith('.00') ? text.slice(0, -3) : text.replace(/0$/, '');
 }
 
+/** Keeps what can be part of an amount while it is typed or pasted: digits, one dot and two decimals. */
+export function cleanAmount(typed: string): string {
+  const [whole = '', ...rest] = typed.replace(/[^\d.]/g, '').split('.');
+  const rupees = whole.replace(/^0+(?=\d)/, '').slice(0, 10);
+  return rest.length > 0 ? `${rupees || '0'}.${rest.join('').slice(0, 2)}` : rupees;
+}
+
+/** The amount being typed, with Indian commas: "100000.5" is "1,00,000.5". */
+export function groupAmount(amount: string): string {
+  const [whole = '', ...rest] = amount.split('.');
+  return [whole && Number(whole).toLocaleString('en-IN'), ...rest].join('.');
+}
+
+/** Where the caret belongs in `shown` so that `after` characters, commas not counted, still follow it. */
+export function caretIn(shown: string, after: number): number {
+  let at = shown.length;
+  for (let left = after; left > 0 && at > 0; ) if (shown[--at] !== ',') left--;
+  return shown[at - 1] === ',' ? at - 1 : at; // before the comma, so Backspace removes a digit and never gets stuck
+}
+
+/** a − b for display, in whole paise. */
+export function minus(a: string, b: string): string {
+  return ((Math.round(Number(a) * 100) - Math.round(Number(b) * 100)) / 100).toFixed(2);
+}
+
 /** "₹1,25,000.50" for INR, using the Indian grouping; the input is the server's string. */
 export function formatMoney(amount: string, currency: string): string {
   const number = Number(amount);
@@ -34,6 +59,11 @@ export function formatMoney(amount: string, currency: string): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(number);
+}
+
+/** The same without ".00", for headings and buttons: "₹10,000", but "₹99.50". */
+export function shortMoney(amount: string, currency: string): string {
+  return formatMoney(amount, currency).replace(/\.00$/, '');
 }
 
 /** An amount split for display: the symbol, the whole part and the paise, so a screen can set the paise smaller. */

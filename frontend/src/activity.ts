@@ -1,5 +1,6 @@
 // Plain functions behind the activity lists and the dashboard: no React here, so all of it is unit-tested.
-import type { Transaction } from './api';
+import type { Transaction, WalletSpending, WalletSummary } from './api';
+import { minus } from './money';
 
 /** What a movement was, from the signed-in user's side. */
 export type Kind = 'sent' | 'received' | 'added' | 'withdrawn';
@@ -15,9 +16,9 @@ export function kindOf(t: Transaction): Kind {
   }
 }
 
-/** The row title: "To bob@example.com", "From …", "Money added", "Withdrawal". */
+/** The row title: "To Bob", "From …", "Money added", "Withdrawal". */
 export function titleOf(t: Transaction): string {
-  const other = t.counterpartyEmail ?? 'another user';
+  const other = t.counterpartyEmail ? displayName(t.counterpartyEmail) : 'another user';
   switch (kindOf(t)) {
     case 'sent':
       return `To ${other}`;
@@ -113,19 +114,38 @@ export function balanceQuip(balance: string): string {
 }
 
 /**
- * Where money went in these payments, biggest first: completed transfers by person, and withdrawals together. Whole
- * paise are added as integers; `share` is the size against the biggest one, for drawing a bar.
+ * The parts of the "where it went" ring, which is 100 long: where each starts, how long it is drawn, its share in words
+ * and its colour. Withdrawals keep colour 0 and "Everyone else" the grey 5; people take 1 to 4. A tiny part still
+ * shows as a sliver, and a gap separates the parts unless there is only one.
  */
-export function whereItWent(transactions: Transaction[], limit = 3): { name: string; amount: string; share: number }[] {
-  const paise = new Map<string, number>();
-  for (const t of transactions) {
-    if (t.status !== 'COMPLETED' || !isOutgoing(t)) continue;
-    const name = t.type === 'WITHDRAWAL' ? 'Withdrawn' : (t.counterpartyEmail ?? 'another user');
-    paise.set(name, (paise.get(name) ?? 0) + Math.round(Number(t.amount) * 100));
-  }
-  const top = [...paise].sort((a, b) => b[1] - a[1]).slice(0, limit);
-  const biggest = top[0]?.[1] ?? 0;
-  return top.map(([name, total]) => ({ name, amount: (total / 100).toFixed(2), share: total / biggest }));
+export function ringOf(spending: Pick<WalletSpending, 'total' | 'items' | 'other'>) {
+  const all = spending.items.map((item) => ({ name: item.email ?? 'Withdrawn', amount: item.amount, person: item.email !== null }));
+  if (Number(spending.other) > 0) all.push({ name: 'Everyone else', amount: spending.other, person: false });
+  let start = 0;
+  let people = 0;
+  return all.map(({ name, amount, person }) => {
+    const share = (Number(amount) / Number(spending.total)) * 100;
+    const part = {
+      name,
+      title: person ? displayName(name) : name,
+      email: person ? name : null,
+      amount,
+      percent: share < 1 ? 'under 1%' : `${Math.round(share)}%`,
+      hue: person ? ++people : name === 'Withdrawn' ? 0 : 5,
+      start,
+      length: all.length === 1 ? 100 : Math.max(0.4, share - 0.8),
+    };
+    start += share;
+    return part;
+  });
+}
+
+/** How the user's monthly limit stands, also after `paying` more. Null when they set none. The warning starts at 80%. */
+export function limitOf({ spendingLimit, spentThisMonth }: Pick<WalletSummary, 'spendingLimit' | 'spentThisMonth'>, paying = '0') {
+  if (spendingLimit === null) return null;
+  const left = minus(minus(spendingLimit, spentThisMonth), paying);
+  const percent = Math.floor((1 - Number(left) / Number(spendingLimit)) * 100 + 1e-9);
+  return { amount: spendingLimit, left, percent, state: Number(left) < 0 ? 'over' : percent >= 80 ? 'near' : 'fine' } as const;
 }
 
 /** Both sides of a payment, as the double-entry ledger records them: who it was paid out by and who received it. */
@@ -139,18 +159,6 @@ export function pairOf(t: Transaction): { from: string; to: string } {
     case 'added':
       return { from: 'FinCore', to: 'Your wallet' };
     case 'withdrawn':
-      return { from: 'Your wallet', to: 'FinCore' };
-  }
-}
-
-/** Both sides of a payment that is about to be made, for the review step: the same pair the ledger will record. */
-export function movePair(mode: 'send' | 'add' | 'withdraw', receiver: string): { from: string; to: string } {
-  switch (mode) {
-    case 'send':
-      return { from: 'Your wallet', to: receiver };
-    case 'add':
-      return { from: 'FinCore', to: 'Your wallet' };
-    case 'withdraw':
       return { from: 'Your wallet', to: 'FinCore' };
   }
 }

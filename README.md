@@ -8,21 +8,21 @@ A digital wallet backend built on a **double-entry ledger**. Users register, hol
 
 Java 21, Spring Boot, MySQL 8.4. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 416 backend tests pass on Java 21: 103 unit tests and 313 integration tests that run against a real MySQL 8.4 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 438 backend tests pass on Java 21: 103 unit tests and 335 integration tests that run against a real MySQL 8.4 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Screenshots
 
-| Sign in | Home: the balance, where the money went, and recent payments |
+| Sign in | Home: the cards, the balance and the latest payments |
 | --- | --- |
 | ![Sign in](docs/screenshots/sign-in.jpg) | ![Home](docs/screenshots/home.jpg) |
 
-| Send money, with an optional note | Review: both sides of the payment |
+| Send money, with an optional note | Light mode, with the People card in front |
 | --- | --- |
-| ![Send money](docs/screenshots/send.jpg) | ![Review](docs/screenshots/review.jpg) |
+| ![Send money](docs/screenshots/send.jpg) | ![People card in light mode](docs/screenshots/people.jpg) |
 
-| Statement: every ledger entry, its note, and the running balance |
-| --- |
-| ![Statement](docs/screenshots/statement.jpg) |
+| The last 30 days: day by day, where it went, and the monthly limit | Statement: one month, saved as PDF or spreadsheet |
+| --- | --- |
+| ![Last 30 days](docs/screenshots/spending.jpg) | ![Statement](docs/screenshots/statement.jpg) |
 
 ## Architecture
 
@@ -124,13 +124,14 @@ npm run build                # type check and production build into frontend/dis
 npm run dev                  # http://localhost:5173 with hot reload; /api is proxied to the app on 8080
 ```
 
-Then `mvn package` (from the project root) puts the build into `target/fincore.jar`. A dashboard in a soft sage theme (decisions 0039, 0041 and 0049): a sidebar on desktop and a bottom tab bar on phones; Home with the balance (which can be hidden), quick actions, where the money went, recent payments, and money in and out for the last 30 days (`GET /api/v1/wallet/summary`); Send, Add money and Withdraw as details, review and confirm steps, with recent recipients and quick amounts; Activity grouped by day, with shortcuts for people you paid, a filter and a detail view for each payment; and the Statement. Both lists are read page by page with the server's cursor. The rolling balance and the dotted sign-in background are copied from [React Bits](https://reactbits.dev) (licence in `frontend/src/components/reactbits/`). Light and dark follow the system setting.
+Then `mvn package` (from the project root) puts the build into `target/fincore.jar`. The web app looks like a phone wallet (decision 0054). Home is a stack of four cards: FinCore Cash with the balance (which can be hidden), the people you paid, money in and out for the last 30 days with a bar per day, a ring of where it went and an optional monthly limit (`GET /api/v1/wallet/summary` and `/spending`), and the statement. Tapping a card brings it to the front and shows what belongs to it. Send, Add and Withdraw open as a sheet over the wallet, with recent people, quick amounts and an amount you can type. Activity is grouped by day, with a search (person, note or amount), a filter and a detail view for each payment. The statement can be read for one month and saved as a PDF (through the browser's print window) or a spreadsheet file (CSV). Both lists are read page by page with the server's cursor. Two buttons at the top switch between light and dark, and turn the mirror (glass and reflections) on and off; both choices are remembered on the device. The rolling balance is copied from [React Bits](https://reactbits.dev) (licence in `frontend/src/components/reactbits/`).
 
 How it handles money and sessions:
 - **Amounts stay strings.** The form only checks their shape (at most 2 decimals, 0.01 to 1,000,000,000.00) and the server checks again. The few sums the page makes itself (quick amounts adding up, "where it went") are done in whole paise.
 - **Retries are safe.** Each payment gets its own `Idempotency-Key`, kept in the tab until the server gives a definite answer. After a network failure, a 5xx, a 429 or an expired sign-in the same payment reuses it, even if other payments were made in between, so confirming again returns the stored result instead of moving money twice, and the success screen says it went through only once.
-- **The token lives in memory only**, not in `localStorage` or a cookie, so a script injected into the page cannot read it from storage. The cost: a reload signs you out, and so does the end of the 15-minute token (there is no refresh token yet). A 401 from the API also signs you out with a message.
+- **The access token lives in memory only**, never in `localStorage`, so a script injected into the page cannot read it from storage. A browser stays signed in for 7 days through a refresh token in an `HttpOnly`, `SameSite=Strict` cookie that no script can read (decision 0058): after a reload, or when the 15-minute token ends, the page trades it for a new one. Signing out deletes it on the server.
 - **Errors show the server's own message and its request id** ("Reference: ..."), so a problem a user reports can be found in the log.
+- **The screen answers the click, but never claims more than is true.** Confirm shows "sending" at once and "sent" only when the server has said so; a refusal brings the form back with the amount and the reason. Lists opened before appear at once and are read again behind (decision 0053).
 - **The balance is read again** after every movement, on every tab change and when you come back to the window, since money can arrive from someone else.
 - **A strict Content-Security-Policy** on the page: scripts, styles and data from this origin only, no inline script, no framing. Only the page and its files (`/`, `/index.html`, `/assets/...`, `/favicon.svg`, GET only) are public; everything else still needs a token.
 
@@ -153,14 +154,18 @@ All paths start with `/api/v1`. Every error has the same JSON shape: `code`, `me
 | Method and path | What it does | Access |
 |---|---|---|
 | `POST /auth/register` | Create a user and their wallet | Public |
-| `POST /auth/login` | Return a 15-minute access token | Public |
+| `POST /auth/login` | Return a 15-minute access token, and set the refresh cookie | Public |
+| `POST /auth/refresh` | Trade the refresh cookie for a new access token and a new cookie; 204 when there is no cookie | Refresh cookie |
+| `POST /auth/logout` | End this browser's sign-in | Refresh cookie |
 | `GET /wallet` | Current balance | User |
-| `GET /wallet/summary` | Money in and money out over the last 30 days, from the ledger (refused movements do not count) | User |
-| `GET /wallet/statement` | Ledger entries with the running balance, newest first, continued with a `cursor` | User |
+| `GET /wallet/summary` | Money in and money out over the last 30 days, from the ledger (refused movements do not count), the monthly limit and how much was spent this month | User |
+| `GET /wallet/spending` | Where that money out went: the four biggest receivers (withdrawals count as one), and the rest as one amount. Also money in and out for each day |
+| `PUT /wallet/spending-limit`, `DELETE /wallet/spending-limit` | Set or remove your own monthly limit. It warns and never stops a payment (decision 0057) | User | User |
+| `GET /wallet/statement` | Ledger entries with the running balance, newest first, continued with a `cursor`; one month with `month=2026-12` (India time) | User |
 | `POST /wallet/deposit` | Add money (simulated top-up; **only when demo deposits are enabled**, otherwise 404) | User |
 | `POST /wallet/withdraw` | Take money out | User |
 | `POST /transfers` | Send money to another user by email | User |
-| `GET /transactions` | Own history, newest first, continued with a `cursor`; filter by `type`, `status`, `from`, `to` | User |
+| `GET /transactions` | Own history, newest first, continued with a `cursor`; filter by `type`, `status`, `from`, `to`; search with `q` (the other person's email, the note, or an exact amount) | User |
 | `GET /transactions/{id}` | One transaction, only if you are a party to it | User |
 | `GET /admin/users`, `/admin/transactions`, `/admin/audit-logs` | Read-only views (these keep `page` and `size`) | Admin |
 | `PUT /admin/users/{id}/status` | Set a user to ACTIVE, LOCKED or DISABLED (audited; not yourself, admins or the system user) | Admin |
@@ -183,6 +188,7 @@ The statement and the history are read newest first and continued with a cursor,
 | Wrong or right, the 6th login attempt for one email in 15 minutes, and every attempt for the next 15 minutes (even with the right password) | 5 attempts, 15 min window, 15 min lock | email (stored in the database, shared by all instances) | 429 `TOO_MANY_LOGIN_ATTEMPTS` |
 | `POST /auth/login` | 20 per minute (burst of 20, then one every 3 s) | client IP address | 429 `TOO_MANY_REQUESTS` |
 | `POST /auth/register` | 10 per hour | client IP address | 429 `TOO_MANY_REQUESTS` |
+| `POST /auth/refresh`, `/auth/logout` | 120 per minute | client IP address | 429 `TOO_MANY_REQUESTS` |
 | Every authenticated request | 120 per minute | user | 429 `TOO_MANY_REQUESTS` |
 | Transfer, withdraw, deposit | 30 per minute, in addition | user | 429 `TOO_MANY_REQUESTS` |
 
@@ -241,7 +247,8 @@ The tests are the product. What they prove, and how the important ones were chec
 | The same key sent in parallel moves money once, and every caller gets the same reply | `TransferConcurrencyIT`, `DepositWithdrawIT` | Identical bodies compared byte for byte |
 | A failure in the middle of a transfer leaves no trace | `TransferRollbackIT`, `TransferRollbackAfterLedgerIT` | A spy really writes the debit (or both entries) before failing, and the rollback must remove them |
 | A user cannot see another user's transactions; a stranger gets the same 404 as for a missing id | `HistoryVisibilityIT` | **Mutation:** dropping either half of the ownership rule made 3 tests fail each time |
-| The history query uses the indexes, and a cursor page returns exactly the rows after the cursor | `HistoryIndexIT` | MySQL `EXPLAIN` on 30,000 rows: an index merge, about 301 rows examined; the cursor page equals the OFFSET page |
+| History and the 30-day totals are read straight from an index, and paging returns exactly the rows of the rule, in order (decision 0053) | `HistoryIndexIT` | MySQL `EXPLAIN` on 30,000 rows: the right index, no sort; one wallet's whole history paged through equals the plain query |
+| No list asks the database once per row (N+1) | `QueriesPerPageIT` | SQL statements counted for one row and for six, on all five lists; **mutation:** reading the emails one by one failed it |
 | A user locked while a movement is in flight cannot finish it | `StatusUnderLockIT` | Database locks hold the movement at an exact point; **mutation:** each status check removed in turn made 2 and 1 tests fail |
 | Deposits and withdrawals of users on different system wallet shards do not wait for each other, and retries survive adding shards | `SystemWalletShardingIT`, `SystemWalletsTest`, `MovementServiceTest` | A held lock on one shard leaves another shard's user unaffected and its own user waiting; **mutation:** one shard for everyone failed 3 unit and 5 integration tests; hashing with the booked shard turned a retry into a 409 (decision 0034) |
 | An encoded path cannot skip a rate limit | `EncodedPathIT`, `RateLimitPathsTest` | Over real HTTP, `/api/v1/%74ransfers`, `/auth/%6cogin` and `/auth/%72egister` are refused and move nothing; every limit matches the decoded path; **mutation:** letting encoded paths through failed 3 integration tests, matching the raw path again failed all 4 unit tests (decision 0040) |
@@ -297,7 +304,7 @@ java loadtest/LoadTest.java          # USERS, CONCURRENCY, SECONDS, WARMUP_SECON
 - **Reconciliation on the data afterwards:** 20,509 transactions, 41,018 ledger entries, all five checks clean. It also ran 12 times, every 5 seconds, **during** a second load run: all clean, no audit rows, no errors.
 - **Reconciliation has a cost.** With the job running every 5 seconds, which is far more often than nightly, transfer throughput fell by more than half in that shorter run, because R2 and R4 scan whole tables. Nightly is fine at this size. At real volume the job should check only rows changed since the last run.
 
-**System wallet shards, measured (decision 0034, 2026-12-04).** Same build, same machine, one variable: the number of system wallet shards. I removed shards 1 to 15 from the local database to get the old single wallet back (the code reads the shard list on every call), then restored them. For each setting the app was restarted cold and three 20-second deposits-only rounds were run (`SCENARIOS=deposit`, 50 users, 32 clients, 5 s deposit warm-up). MySQL's `Innodb_row_lock_waits` was read before and after each round. This was measured before decision 0035 found the power problem: the laptop was on battery with Low Power Mode on, and the app ran on the host. The ratios hold, because both settings ran under the same conditions; the absolute numbers do not (see the table above for those).
+**System wallet shards, measured (decision 0034, 2026-12-04).** Same build, same machine, one variable: the number of system wallet shards. I removed shards 1 to 15 from the local database to get the old single wallet back (the code then read the shard list on every call), then restored them. For each setting the app was restarted cold and three 20-second deposits-only rounds were run (`SCENARIOS=deposit`, 50 users, 32 clients, 5 s deposit warm-up). MySQL's `Innodb_row_lock_waits` was read before and after each round. This was measured before decision 0035 found the power problem: the laptop was on battery with Low Power Mode on, and the app ran on the host. The ratios hold, because both settings ran under the same conditions; the absolute numbers do not (see the table above for those).
 
 | System wallet | Round | Deposits/s | p50 ms | p95 ms | p99 ms | Row-lock waits | Status codes | Money check |
 |---|---:|---:|---:|---:|---:|---:|---|---|
@@ -326,7 +333,7 @@ com.sparsh.fincore
 ├── admin      admin views, and two audited operator actions
 └── common     error model, handler, cursor, money formatting, metrics, current-user helper
 frontend/                         the web app: React + TypeScript + Vite (src/api.ts is the one API client)
-src/main/resources/db/migration   V1 to V8: the schema, versioned (Hibernate only validates it)
+src/main/resources/db/migration   V1 to V11: the schema, versioned (Hibernate only validates it)
 docs/decisions.md                 every design decision, its reason, and the accepted gaps
 docs/capacity.md                  the capacity estimate: requests a second, storage a year, what breaks first
 loadtest/LoadTest.java            the load test
@@ -345,6 +352,7 @@ Everything secret or environment-specific comes from environment variables. The 
 | `FINCORE_MIGRATION_USER` | The account that migrates the schema. Only the one-shot `migrate` step gets it (decision 0045); the running service does not. Leave unset on a laptop with one database account (the app then uses one account for both, without the ledger protection) |
 | `FINCORE_FLYWAY_ENABLED` | `false` for the service that answers requests, so it never migrates and never needs the owner password. Compose and `run-local.sh` set it for you |
 | `FINCORE_DEMO_DEPOSITS_ENABLED` | `true` turns on the money-from-nothing demo deposit endpoint. Default `false` |
+| `FINCORE_SECURE_COOKIE` | `true` (the default) sends the refresh cookie over HTTPS only. `run-local.sh` sets `false`, because it serves plain HTTP |
 | `FINCORE_JWT_SECRET` | Token signing key, at least 32 random bytes (no default) |
 | `FINCORE_DB_URL`, `FINCORE_DB_USER` | Database location and the application's account (defaults for local development) |
 | `FINCORE_MYSQL_PORT` | Host port for MySQL in Docker Compose (default 3306) |
@@ -354,7 +362,7 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 ## What is and is not verified
 
-**Verified by running it:** all 416 backend tests and 55 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
+**Verified by running it:** all 438 backend tests and 68 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
 
 **Not verified:**
 - **There is no automated dependency scan.** A manual lookup on 2026-12-24 (osv.dev) left 5 advisories in the Java libraries, none judged to apply, and none in the npm packages. Spring Boot may not be current. Move to supported versions before any deployment.
@@ -362,7 +370,7 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 ## Known limits (accepted for v1, on purpose)
 
-No refresh token or token revocation; a stolen token works until it expires (15 minutes). Rate limits are per instance (the lockout is shared), and anyone can lock someone else's email for 15 minutes by guessing wrongly (decision 0032). One database, so it is a single point of failure. Deposit is a simulated top-up that is off by default (decision 0031). One currency (INR). Swagger is public (turn it off for a real deployment). The full list, with reasons, is in [docs/decisions.md](docs/decisions.md).
+An access token cannot be revoked: signing out ends the refresh token at once, but a stolen access token works until it expires (15 minutes). Rate limits are per instance (the lockout is shared), and anyone can lock someone else's email for 15 minutes by guessing wrongly (decision 0032). One database, so it is a single point of failure. Deposit is a simulated top-up that is off by default (decision 0031). One currency (INR). Swagger is public (turn it off for a real deployment). The full list, with reasons, is in [docs/decisions.md](docs/decisions.md).
 
 ## After v1
 

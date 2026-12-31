@@ -6,11 +6,11 @@
 --     is therefore enforced by the database, not only by the code behaving, so a bug or an injected statement in
 --     the application cannot rewrite history.
 --   * users: read and add, and update the status column only (operator controls).
---   * wallets and transactions: read, add, and update only the columns that change: a wallet's balance, and a
---     transaction's status, failure reason and completion time (the PENDING to COMPLETED step).
---   * login_throttle (decision 0032) is the one table the service may also DELETE from: it holds only the
---     temporary lockout counters, which a successful login clears and a nightly-style job tidies. It is not history.
---   * no DELETE (except login_throttle), DROP, ALTER, CREATE, TRUNCATE or GRANT anywhere, and no access to
+--   * wallets and transactions: read, add, and update only the columns that change: a wallet's balance and
+--     spending limit, and a transaction's status, failure reason and completion time (the PENDING to COMPLETED step).
+--   * login_throttle (decision 0032) and refresh_tokens (0058) are the two tables the service may also DELETE from:
+--     lockout counters and signed-in browsers, which come to an end and are tidied by a job. They are not history.
+--   * no DELETE (except those two), DROP, ALTER, CREATE, TRUNCATE or GRANT anywhere, and no access to
 --     flyway_schema_history.
 -- A new table gets NO access until it is listed here, which is the safe way round.
 -- Column-level UPDATE (decision 0047): even on the tables it may update, the service can change only the columns
@@ -24,9 +24,11 @@
 GRANT SELECT, INSERT ON `${flyway:defaultSchema}`.users          TO '${app_user}'@'%';
 GRANT UPDATE (status) ON `${flyway:defaultSchema}`.users         TO '${app_user}'@'%';
 GRANT SELECT, INSERT ON `${flyway:defaultSchema}`.wallets        TO '${app_user}'@'%';
-GRANT UPDATE (balance) ON `${flyway:defaultSchema}`.wallets      TO '${app_user}'@'%';
+GRANT UPDATE (balance, spending_limit) ON `${flyway:defaultSchema}`.wallets TO '${app_user}'@'%';
 GRANT SELECT, INSERT ON `${flyway:defaultSchema}`.transactions   TO '${app_user}'@'%';
 GRANT UPDATE (status, failure_reason, completed_at) ON `${flyway:defaultSchema}`.transactions TO '${app_user}'@'%';
 GRANT SELECT, INSERT         ON `${flyway:defaultSchema}`.ledger_entries TO '${app_user}'@'%';
 GRANT SELECT, INSERT         ON `${flyway:defaultSchema}`.audit_logs     TO '${app_user}'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `${flyway:defaultSchema}`.login_throttle TO '${app_user}'@'%';
+GRANT SELECT, INSERT, DELETE ON `${flyway:defaultSchema}`.refresh_tokens TO '${app_user}'@'%';
+GRANT UPDATE (used_at) ON `${flyway:defaultSchema}`.refresh_tokens TO '${app_user}'@'%';

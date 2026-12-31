@@ -33,6 +33,8 @@ class RateLimitPathsTest {
         assertThat(IpRateLimitFilter.limiterNameFor(request("POST", "/api/v1/auth/%6cogin"))).isEqualTo("login");
         assertThat(IpRateLimitFilter.limiterNameFor(request("POST", "/api/v1/auth/%72egister"))).isEqualTo("register");
         assertThat(IpRateLimitFilter.limiterNameFor(request("POST", "/api/v1/auth/%6C%6F%67%69%6E"))).isEqualTo("login");
+        assertThat(IpRateLimitFilter.limiterNameFor(request("POST", "/api/v1/auth/%72efresh"))).isEqualTo("session");
+        assertThat(IpRateLimitFilter.limiterNameFor(request("POST", "/api/v1/auth/logout"))).isEqualTo("session");
         assertThat(IpRateLimitFilter.limiterNameFor(request("GET", "/api/v1/auth/login"))).isNull();
         assertThat(IpRateLimitFilter.limiterNameFor(request("POST", "/api/v1/wallet"))).isNull();
     }

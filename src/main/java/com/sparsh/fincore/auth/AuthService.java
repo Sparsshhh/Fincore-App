@@ -28,6 +28,7 @@ public class AuthService {
     private final AuditService audit;
     private final PasswordEncoder encoder;
     private final TokenService tokens;
+    private final RefreshTokens refreshTokens;
     private final LoginThrottle throttle;
     private final FincoreMetrics metrics;
 
@@ -35,7 +36,9 @@ public class AuthService {
     private final String dummyHash;
 
     public AuthService(UserRepository users, RegistrationWriter registration, AuditService audit,
-                       PasswordEncoder encoder, TokenService tokens, LoginThrottle throttle, FincoreMetrics metrics) {
+                       PasswordEncoder encoder, TokenService tokens, RefreshTokens refreshTokens,
+                       LoginThrottle throttle, FincoreMetrics metrics) {
+        this.refreshTokens = refreshTokens;
         this.throttle = throttle;
         this.metrics = metrics;
         this.users = users;
@@ -57,7 +60,7 @@ public class AuthService {
     }
 
     /** No transaction of its own: it reads, verifies the password, then the audit service commits its row. */
-    public TokenResponse login(LoginRequest request, String ip) {
+    public SignedIn login(LoginRequest request, String ip) {
         String email = normalize(request.email());
 
         // Decision 0032. Count this attempt first, then refuse it if the email is locked, before any password work.
@@ -90,7 +93,22 @@ public class AuthService {
         audit.record(AuditAction.LOGIN_SUCCESS, user.getId(), ip, null);
         throttle.succeeded(email);
         metrics.login("success");
-        return tokens.issue(user);
+        return new SignedIn(tokens.issue(user), refreshTokens.start(user.getId()));
+    }
+
+    /** Decision 0058. The user is read again each time, so someone who was locked does not get another access token. */
+    public Optional<SignedIn> refresh(String refreshToken) {
+        return refreshTokens.rotate(refreshToken).flatMap(next -> {
+            Optional<User> user = users.findById(next.userId()).filter(u -> u.getStatus() == UserStatus.ACTIVE);
+            if (user.isEmpty()) {
+                refreshTokens.end(next.token());
+            }
+            return user.map(u -> new SignedIn(tokens.issue(u), next));
+        });
+    }
+
+    public void logout(String refreshToken) {
+        refreshTokens.end(refreshToken);
     }
 
     /**

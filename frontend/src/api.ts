@@ -8,6 +8,8 @@ export interface TokenResponse {
   accessToken: string;
   tokenType: string;
   expiresInSeconds: number;
+  /** Whose token it is: after a reload nothing else says so. */
+  email: string;
 }
 
 export interface RegisterResponse {
@@ -54,6 +56,21 @@ export interface WalletSummary {
   moneyOut: string;
   days: number;
   since: string;
+  /** The user's own limit for a calendar month, or null, and what this month used of it (decision 0057). */
+  spendingLimit: string | null;
+  spentThisMonth: string;
+}
+
+/** Where the money out of those days went (decision 0055). An item without an email is all withdrawals together. */
+export interface WalletSpending {
+  currency: string;
+  total: string;
+  items: { email: string | null; amount: string }[];
+  other: string;
+  days: number;
+  since: string;
+  /** Every day of the period, oldest first, also those without a payment (decision 0056). */
+  daily: { date: string; moneyIn: string; moneyOut: string }[];
 }
 
 /** One page of a newest-first list. `nextCursor` is null on the last page (decision 0033). */
@@ -100,6 +117,8 @@ export class ApiError extends Error {
 }
 
 export interface RequestOptions {
+  /** GET without a body and POST with one, unless given. */
+  method?: 'POST' | 'PUT' | 'DELETE';
   token?: string;
   body?: unknown;
   idempotencyKey?: string;
@@ -117,7 +136,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, fet
   let response: Response;
   try {
     response = await fetchImpl(path, {
-      method: options.body === undefined ? 'GET' : 'POST',
+      method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: options.signal,
@@ -180,15 +199,25 @@ export const api = {
   login: (email: string, password: string) =>
     request<TokenResponse>('/api/v1/auth/login', { body: { email, password } }),
 
+  /** The next access token, from the cookie this browser holds. Null when nobody is signed in here. */
+  refresh: () => request<TokenResponse | null>('/api/v1/auth/refresh', { method: 'POST' }),
+
+  logout: () => request<null>('/api/v1/auth/logout', { method: 'POST' }),
+
   wallet: (token: string) => request<Wallet>('/api/v1/wallet', { token }),
 
   summary: (token: string) => request<WalletSummary>('/api/v1/wallet/summary', { token }),
 
-  statement: (token: string, cursor?: string | null) =>
-    request<CursorPage<StatementEntry>>(withQuery('/api/v1/wallet/statement', { size: PAGE_SIZE, cursor }), { token }),
+  spending: (token: string) => request<WalletSpending>('/api/v1/wallet/spending', { token }),
 
-  history: (token: string, cursor?: string | null, type?: TransactionType | null) =>
-    request<CursorPage<Transaction>>(withQuery('/api/v1/transactions', { size: PAGE_SIZE, cursor, type }), { token }),
+  setSpendingLimit: (token: string, amount: string | null) =>
+    request<null>('/api/v1/wallet/spending-limit', amount === null ? { token, method: 'DELETE' } : { token, method: 'PUT', body: { amount } }),
+
+  statement: (token: string, cursor?: string | null, month?: string, size = PAGE_SIZE) =>
+    request<CursorPage<StatementEntry>>(withQuery('/api/v1/wallet/statement', { size, cursor, month }), { token }),
+
+  history: (token: string, cursor?: string | null, type?: TransactionType | null, q?: string) =>
+    request<CursorPage<Transaction>>(withQuery('/api/v1/transactions', { size: PAGE_SIZE, cursor, type, q }), { token }),
 
   deposit: (token: string, amount: string, idempotencyKey: string, remarks?: string) =>
     request<Transaction>('/api/v1/wallet/deposit', { token, body: withRemarks({ amount }, remarks), idempotencyKey }),

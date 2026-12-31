@@ -39,6 +39,6 @@ public class TokenService {
         String token = encoder
                 .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue();
-        return new TokenResponse(token, "Bearer", properties.ttl().toSeconds());
+        return new TokenResponse(token, "Bearer", properties.ttl().toSeconds(), user.getEmail());
     }
 }

@@ -1,6 +1,6 @@
 # Third-party code
 
-`Counter` and `DotGrid` in this folder are copied from [React Bits](https://github.com/DavidHDev/react-bits). They are not covered by the MIT licence of this repository but by the licence below.
+`Counter` in this folder is copied from [React Bits](https://github.com/DavidHDev/react-bits). It is not covered by the MIT licence of this repository but by the licence below.
 
 ---
 

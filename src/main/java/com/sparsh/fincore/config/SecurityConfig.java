@@ -53,7 +53,7 @@ public class SecurityConfig {
         http
                 // Decision 0032: per-user limits, as soon as the token has said who is asking.
                 .addFilterAfter(new UserRateLimitFilter(limiters, errorWriter, metrics), BearerTokenAuthenticationFilter.class)
-                .csrf(AbstractHttpConfigurer::disable)          // bearer tokens, no cookies
+                .csrf(AbstractHttpConfigurer::disable)          // bearer tokens; the one cookie is SameSite=Strict (AuthController)
                 // Decision 0036. The web app's page may load scripts, styles and data from this origin only, and may
                 // not be framed. Its build has no inline script, so nothing needs 'unsafe-inline'. Only on the page:
                 // Swagger UI has its own needs and keeps the default headers.

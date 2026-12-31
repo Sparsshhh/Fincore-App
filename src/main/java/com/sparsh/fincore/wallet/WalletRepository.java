@@ -1,11 +1,13 @@
 package com.sparsh.fincore.wallet;
 
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,6 +26,11 @@ public interface WalletRepository extends JpaRepository<Wallet, Long> {
      */
     @Query(value = "SELECT id FROM wallets WHERE system_currency = :currency ORDER BY shard", nativeQuery = true)
     List<Long> findSystemWalletIds(@Param("currency") String currency);
+
+    /** Writes this one column, so it cannot carry an old balance back into the row (decision 0057). Null removes it. */
+    @Modifying
+    @Query(value = "UPDATE wallets SET spending_limit = :amount WHERE id = :id", nativeQuery = true)
+    void setSpendingLimit(@Param("id") Long id, @Param("amount") BigDecimal amount);
 
     /** Who owns these wallets, for showing the other side of a transfer. Plain read, no lock. */
     @Query("select w.id as walletId, u.email as email from Wallet w join User u on u.id = w.userId where w.id in :ids")

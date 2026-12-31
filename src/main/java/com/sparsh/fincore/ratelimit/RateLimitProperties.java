@@ -16,7 +16,7 @@ public record RateLimitProperties(
         /** POST /auth/register, per client IP address. Each registration creates rows and runs a slow hash. */
         @DefaultValue("10") int registerPerIp,
         @DefaultValue("1h") Duration registerWindow,
-        /** Every authenticated request, per user. */
+        /** Every authenticated request, per user. Also refresh and logout, counted apart, per client IP address. */
         @DefaultValue("120") int perUser,
         @DefaultValue("1m") Duration perUserWindow,
         /** Money movements (transfer, withdraw, deposit), per user, on top of the general per-user limit. */

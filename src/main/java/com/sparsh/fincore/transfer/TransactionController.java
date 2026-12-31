@@ -37,9 +37,11 @@ public class TransactionController {
             @Parameter(description = "Inclusive lower bound, ISO-8601 instant, e.g. 2026-01-01T00:00:00Z")
             @RequestParam(required = false) Instant from,
             @Parameter(description = "Exclusive upper bound, ISO-8601 instant")
-            @RequestParam(required = false) Instant to) {
+            @RequestParam(required = false) Instant to,
+            @Parameter(description = "Search: part of the other person's email or of the note, or the exact amount")
+            @RequestParam(required = false) String q) {
         CursorPage.rejectPageNumber(page);
-        return queries.history(CurrentUser.id(), size, cursor, type, status, from, to);
+        return queries.history(CurrentUser.id(), size, cursor, type, status, from, to, q);
     }
 
     @GetMapping("/{id}")

@@ -17,9 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +28,9 @@ public class TransactionQueryService {
     /** The range of a MySQL DATETIME column, which is what the history filters are compared with. */
     private static final Instant EARLIEST_FILTER = Instant.parse("1000-01-01T00:00:00Z");
     private static final Instant LATEST_FILTER = Instant.parse("9999-12-31T23:59:59.999999Z");
+
+    /** Longer than any note. */
+    private static final int MAX_SEARCH = 140;
 
     private final TransactionRepository transactions;
     private final WalletRepository wallets;
@@ -49,9 +50,12 @@ public class TransactionQueryService {
      */
     @Transactional(readOnly = true)
     public CursorPage<TransactionResponse> history(long userId, int size, String cursor, TransactionType type,
-                                                   TransactionStatus status, Instant from, Instant to) {
+                                                   TransactionStatus status, Instant from, Instant to, String text) {
         requireStorableInstant("from", from);
         requireStorableInstant("to", to);
+        if (text != null && text.length() > MAX_SEARCH) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "q: at most " + MAX_SEARCH + " characters");
+        }
         Wallet own = userWallets.require(userId);
         Instant beforeCreatedAt = null;
         Long beforeId = null;
@@ -60,9 +64,8 @@ public class TransactionQueryService {
             beforeCreatedAt = instantFromMicros(position[0]);
             beforeId = position[1];
         }
-        Sort newestFirst = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
-        Slice<Transaction> result = transactions.findVisibleTo(own.getId(), type, status, from, to, beforeCreatedAt,
-                beforeId, PageRequest.of(0, PageResponse.clampSize(size), newestFirst));
+        Slice<Transaction> result = transactions.findVisibleTo(own.getId(), type, status, from, to, text,
+                beforeCreatedAt, beforeId, PageResponse.clampSize(size));
 
         Map<Long, String> emails = counterpartyEmails(result.getContent(), own.getId());
         return CursorPage.from(result, t -> toResponse(t, own.getId(), emails),

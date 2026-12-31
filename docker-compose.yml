@@ -63,6 +63,7 @@ services:
       FINCORE_DB_PASSWORD: ${FINCORE_DB_PASSWORD:?set FINCORE_DB_PASSWORD in .env (run ./scripts/init-env.sh)}
       FINCORE_DEMO_DEPOSITS_ENABLED: ${FINCORE_DEMO_DEPOSITS_ENABLED:-false}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}   # "loadtest" lifts the rate limits, for the load test only
+      FINCORE_SECURE_COOKIE: ${FINCORE_SECURE_COOKIE:-true}   # false if you open it over plain HTTP in Safari
       FINCORE_JWT_SECRET: ${FINCORE_JWT_SECRET:?set FINCORE_JWT_SECRET in .env (run ./scripts/init-env.sh)}
       FINCORE_RECONCILIATION_CRON: ${FINCORE_RECONCILIATION_CRON:-0 0 2 * * *}
     ports:

@@ -78,11 +78,11 @@ class DatabasePrivilegesIT extends AbstractIntegrationTest {
     }
 
     /**
-     * Decision 0032. login_throttle holds only temporary lockout counters, so it is the one table the service may
-     * delete from. Everything else about the grants stays as strict as before (the tests above).
+     * Decision 0032. login_throttle holds only temporary lockout counters, so it is one of the two tables the service
+     * may delete from (refresh_tokens is the other: StaySignedInIT). Everything else about the grants stays as strict as before (the tests above).
      */
     @Test
-    void theLockoutCountersAreTheOneTableTheServiceMayAlsoDeleteFrom() {
+    void theServiceMayAlsoDeleteLockoutCounters() {
         String key = "e".repeat(64);
         appJdbc.update("INSERT INTO login_throttle VALUES (?, 1, NOW(6), NULL)", key);
         appJdbc.update("UPDATE login_throttle SET attempts = 2 WHERE key_hash = ?", key);
@@ -145,6 +145,8 @@ class DatabasePrivilegesIT extends AbstractIntegrationTest {
         assertDenied("UPDATE users SET role = 'ADMIN'");
         assertDenied("UPDATE users SET password_hash = 'x'");
         assertDenied("UPDATE users SET email = 'x@example.com'");
+        assertDenied("UPDATE refresh_tokens SET user_id = user_id + 1");
+        assertDenied("UPDATE refresh_tokens SET expires_at = NOW(6) + INTERVAL 1 YEAR");
 
         // ...while the columns it does change still work (the suite proves this too: every movement updates them).
         appJdbc.update("UPDATE users SET status = status WHERE 1 = 0");

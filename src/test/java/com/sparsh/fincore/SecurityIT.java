@@ -105,7 +105,7 @@ class SecurityIT extends AbstractIntegrationTest {
 
     @Test
     void anAuthRouteThatIsNotLoginOrRegister_isNotPublicByAccident() throws Exception {
-        // A future /auth/me must need a token (it has to know who is asking), so only the two exact paths are public.
+        // A future /auth/me must need a token (it has to know who is asking), so only the exact paths are public.
         mvc.perform(get("/api/v1/auth/me")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/login")).andExpect(status().isUnauthorized());          // wrong method
         mvc.perform(get("/api/v1/auth/register/extra")).andExpect(status().isUnauthorized());

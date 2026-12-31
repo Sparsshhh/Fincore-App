@@ -5,12 +5,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.sparsh.fincore.support.AbstractIntegrationTest;
+import com.sparsh.fincore.wallet.SystemWallets;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
@@ -24,11 +27,20 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 class SystemWalletShardingIT extends AbstractIntegrationTest {
 
+    @Autowired
+    private SystemWallets systemWallets;
+
+    /** The shard ids are read once per run of the service (decision 0053), so new ones are seen after a restart. */
+    private void asAfterARestart() {
+        ReflectionTestUtils.setField(systemWallets, "shardIds", null);
+    }
+
     /** Shards a test adds beyond the 16 that V6 creates are removed again, so no other test sees them. */
     @AfterEach
     void removeExtraShards() {
         cleanDatabase();   // their ledger rows first
         jdbc.update("DELETE FROM wallets WHERE type = 'SYSTEM' AND shard >= 16");
+        asAfterARestart();
     }
 
     private int asStatus(Call call) {
@@ -131,12 +143,18 @@ class SystemWalletShardingIT extends AbstractIntegrationTest {
                     systemUser, shard);
         }
 
+        // Until a restart the service keeps to the shards it knows, and the books balance all the same.
+        deposit(ann, "k0", "1.00").andExpect(status().isOk());
+        assertThat(debitedWalletOf("k0")).isEqualTo(bookedOn);
+        assertBooksBalance();
+        asAfterARestart();
+
         // The same request again: the stored result, not "key reused" (409), and no money moves.
         String again = deposit(ann, "k1", "25.00").andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(mapper.readTree(again)).isEqualTo(mapper.readTree(first));
-        assertThat(count("SELECT COUNT(*) FROM transactions")).isEqualTo(1);
-        assertThat(balanceOf("ann@example.com")).isEqualByComparingTo("25");
+        assertThat(count("SELECT COUNT(*) FROM transactions")).isEqualTo(2);   // k1 and k0
+        assertThat(balanceOf("ann@example.com")).isEqualByComparingTo("26");
 
         // A different request under that key is still caught.
         deposit(ann, "k1", "26.00").andExpect(status().isConflict())

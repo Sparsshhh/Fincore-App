@@ -72,7 +72,7 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
         }
     }
 
-    /** "login" or "register" for the two limited paths, else null. The name is also the metric's tag. */
+    /** The limiter of the paths that need no token, else null. The name is also the metric's tag. */
     static String limiterNameFor(HttpServletRequest request) {   // package-visible for RateLimitPathsTest
         if (!"POST".equals(request.getMethod())) {
             return null;
@@ -80,11 +80,16 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
         return switch (RequestPaths.of(request)) {   // the decoded path, as routed (decision 0040)
             case "/api/v1/auth/login" -> "login";
             case "/api/v1/auth/register" -> "register";
+            case "/api/v1/auth/refresh", "/api/v1/auth/logout" -> "session";
             default -> null;
         };
     }
 
     private RateLimiter limiterNamed(String name) {
-        return name.equals("login") ? limiters.loginPerIp() : limiters.registerPerIp();
+        return switch (name) {
+            case "login" -> limiters.loginPerIp();
+            case "register" -> limiters.registerPerIp();
+            default -> limiters.sessionPerIp();
+        };
     }
 }

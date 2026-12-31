@@ -20,6 +20,7 @@ done
 
 export FINCORE_DB_URL="jdbc:mysql://127.0.0.1:${FINCORE_MYSQL_PORT}/fincore?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
 export FINCORE_DEMO_DEPOSITS_ENABLED=true
+export FINCORE_SECURE_COOKIE=false   # plain HTTP: Safari would drop the cookie that keeps you signed in (decision 0058)
 # No system Java on some machines. Prefer a JDK 21 in ~/.jdks, the version the Docker image runs (decision 0038),
 # then the JDK that ships with IntelliJ IDEA on macOS (newer, so it may behave differently from production).
 for candidate in "$HOME/.jdks/temurin-21/Contents/Home" "/Applications/IntelliJ IDEA.app/Contents/jbr/Contents/Home"; do

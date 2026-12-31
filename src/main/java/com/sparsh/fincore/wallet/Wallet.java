@@ -44,6 +44,10 @@ public class Wallet {
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal balance;
 
+    /** Decision 0057. Null when the user set none. Written only by WalletRepository.setSpendingLimit, never by a movement. */
+    @Column(name = "spending_limit", insertable = false, updatable = false)
+    private BigDecimal spendingLimit;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -134,6 +138,10 @@ public class Wallet {
 
     public BigDecimal getBalance() {
         return balance;
+    }
+
+    public BigDecimal getSpendingLimit() {
+        return spendingLimit;
     }
 
     public Instant getCreatedAt() {

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.sparsh.fincore.support.AbstractIntegrationTest;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -46,6 +47,18 @@ class WebAppIT extends AbstractIntegrationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("web-app-test-asset")));
         mvc.perform(get("/favicon.svg")).andExpect(status().isOk());
         assertThat(statusOf(mvc.perform(get("/assets/missing.js")))).isEqualTo(404);   // missing, not "log in first"
+    }
+
+    /** Decision 0053: hashed files are kept by the browser; the page and the API's answers never are. */
+    @Test
+    void onlyTheHashedFiles_mayBeCached() throws Exception {
+        String cache = "Cache-Control";
+        mvc.perform(get("/assets/app.js")).andExpect(header().string(cache, "max-age=31536000, public, immutable"));
+        String token = registerAndLogin("cache@example.com", PASSWORD);
+        for (var request : List.of(get("/index.html"), get("/assets/missing.js"),
+                get("/api/v1/wallet").header("Authorization", bearer(token)))) {
+            mvc.perform(request).andExpect(header().string(cache, org.hamcrest.Matchers.containsString("no-store")));
+        }
     }
 
     @Test

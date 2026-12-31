@@ -4,6 +4,7 @@ import com.sparsh.fincore.audit.AuditAction;
 import com.sparsh.fincore.audit.AuditService;
 import com.sparsh.fincore.common.BusinessException;
 import com.sparsh.fincore.common.ErrorCode;
+import com.sparsh.fincore.common.IndiaTime;
 import com.sparsh.fincore.common.Money;
 import com.sparsh.fincore.ledger.EntryDirection;
 import com.sparsh.fincore.ledger.LedgerEntry;
@@ -16,7 +17,6 @@ import com.sparsh.fincore.wallet.WalletType;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,9 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class MovementExecutor {
-
-    /** A "calendar month" for the top-up limit is a month where the rupees are. */
-    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
     private final WalletRepository wallets;
     private final TransactionRepository transactions;
@@ -107,7 +104,7 @@ public class MovementExecutor {
         // so that "you can add up to" is true.
         BigDecimal walletRoom = walletLimits.maxBalance().subtract(receiver.getBalance());
         if (command.type() == TransactionType.DEPOSIT) {
-            BigDecimal added = transactions.depositedSince(receiver.getId(), monthStart(now));
+            BigDecimal added = transactions.depositedSince(receiver.getId(), IndiaTime.monthStart(now));
             BigDecimal monthRoom = demoDeposits.maxPerMonth().subtract(added);
             if (command.amount().compareTo(monthRoom) > 0 && monthRoom.compareTo(walletRoom) < 0) {
                 return reject(txn, command, ErrorCode.MONTHLY_TOPUP_LIMIT_EXCEEDED, roomLeft(command,
@@ -141,11 +138,6 @@ public class MovementExecutor {
         if (users.findStatusById(userId).filter(s -> s == UserStatus.ACTIVE).isEmpty()) {
             throw new BusinessException(refusal);
         }
-    }
-
-    /** Midnight in India on the first day of the month that `now` falls in. */
-    static Instant monthStart(Instant now) {
-        return now.atZone(INDIA).toLocalDate().withDayOfMonth(1).atStartOfDay(INDIA).toInstant();
     }
 
     /** "A wallet can hold at most INR 2,00,000.00. You can add up to INR 5,000.00 now." */

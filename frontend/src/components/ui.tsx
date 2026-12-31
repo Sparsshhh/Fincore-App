@@ -1,39 +1,14 @@
 // Small presentational pieces shared by every page.
-import { ArrowDownLeft, ArrowUpRight, Ban, Eye, EyeOff, Plus, type LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Eye, EyeOff, type LucideIcon } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Transaction } from '../api';
-import { isOutgoing, kindOf, type Kind } from '../activity';
+import { isOutgoing } from '../activity';
 import { formatMoney, formatNumber, moneyParts } from '../money';
 import Counter from './reactbits/Counter';
 
-const KIND_ICON: Record<Kind, LucideIcon> = {
-  sent: ArrowUpRight,
-  received: ArrowDownLeft,
-  added: Plus,
-  withdrawn: ArrowDownLeft,
-};
-
-/** The round icon at the start of a transaction row. */
-export function TxIcon({ transaction }: { transaction: Transaction }) {
-  if (transaction.status === 'FAILED') {
-    return (
-      <span className="tx-icon tx-icon-failed" aria-hidden="true">
-        <Ban size={16} strokeWidth={1.75} />
-      </span>
-    );
-  }
-  const kind = kindOf(transaction);
-  const Icon = KIND_ICON[kind];
-  return (
-    <span className={`tx-icon tx-icon-${kind}`} aria-hidden="true">
-      <Icon size={16} strokeWidth={1.75} />
-    </span>
-  );
-}
-
 /** A signed amount: "+₹50.00" in green for money in, "−₹250.00" for money out, struck through if refused. */
-export function Amount({ transaction, large = false }: { transaction: Transaction; large?: boolean }) {
-  const money = formatMoney(transaction.amount, transaction.currency);
+export function Amount({ transaction, large = false, hidden = false }: { transaction: Transaction; large?: boolean; hidden?: boolean }) {
+  const money = hidden ? '••••' : formatMoney(transaction.amount, transaction.currency);
   const refused = transaction.status === 'FAILED';
   const out = isOutgoing(transaction);
   const className = ['amount', large ? 'amount-large' : '', refused ? 'amount-refused' : out ? 'amount-out' : 'amount-in']
@@ -42,16 +17,14 @@ export function Amount({ transaction, large = false }: { transaction: Transactio
   return <span className={className}>{`${out ? '−' : '+'}${money}`}</span>;
 }
 
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
-  return (
-    <header className="page-header">
-      <div>
-        <h1>{title}</h1>
-        {subtitle && <p className="text-2">{subtitle}</p>}
-      </div>
-      {action}
-    </header>
-  );
+/** The round picture at the start of a row: a person's initial, or a sign for money added or withdrawn. */
+export function Face({ children, large = false }: { children: ReactNode; large?: boolean }) {
+  return <span className={large ? 'face face-large' : 'face'} aria-hidden="true">{children}</span>;
+}
+
+/** How wide a figure is, in ems of the bold system font, a little on the wide side. styles.css divides the room by it. */
+export function wideAs(figure: string): number {
+  return [...figure].reduce((ems, sign) => ems + (/[.,]/.test(sign) ? 0.32 : 0.66), 0);
 }
 
 export function EmptyState({ icon: Icon, title, text, action }: { icon: LucideIcon; title: string; text: string; action?: ReactNode }) {
@@ -103,7 +76,7 @@ export function Pair({ from, to, amount }: { from: string; to: string; amount: s
   );
 }
 
-/** The wallet balance, large: the number opens Add money, and the eye hides it from onlookers. */
+/** The wallet balance, large: the number opens Add money, and the eye hides every amount on Home from onlookers. */
 export function Balance({ amount, currency, hidden, onToggleHidden }: {
   amount: string | null;
   currency: string;
@@ -114,32 +87,30 @@ export function Balance({ amount, currency, hidden, onToggleHidden }: {
   const Toggle = hidden ? EyeOff : Eye;
   return (
     <div className="balance" aria-live="polite">
-      <span className="balance-label text-2 small">
-        Your balance
-        <button type="button" className="icon-button" aria-label="Hide balance" aria-pressed={hidden} onClick={onToggleHidden}>
-          <Toggle size={16} strokeWidth={1.75} aria-hidden="true" />
+      <span className="balance-label">
+        Balance
+        <button type="button" className="eye" aria-label="Hide amounts" aria-pressed={hidden} onClick={onToggleHidden}>
+          <Toggle size={16} aria-hidden="true" />
         </button>
       </span>
       {parts ? (
-        <a className="balance-link" href="#/add" title="Add money">
-          <strong className="money">
-            <span className="sr">{hidden ? 'Balance hidden' : formatMoney(amount as string, currency)}. Add money</span>
-            <span aria-hidden="true">
-              <span className="money-sym">{parts.symbol}</span>
-              {hidden ? (
-                <span className="money-hidden">••••</span>
-              ) : (
-                <>
-                  {/* The whole rupees roll to each new value, and in from zero when the page opens. */}
-                  <Counter value={Number(parts.whole.replaceAll(',', ''))} locale="en-IN" fontSize="1em" />
-                  <span className="money-paise">{parts.fraction}</span>
-                </>
-              )}
-            </span>
-          </strong>
+        <a className="money" href="#/add" title="Add money" style={{ '--ems': wideAs(`${parts.symbol}${parts.whole}${parts.fraction}`) } as CSSProperties}>
+          <span className="sr">{hidden ? 'Balance hidden' : formatMoney(amount as string, currency)}. Add money</span>
+          <span aria-hidden="true">
+            {parts.symbol}
+            {hidden ? (
+              '••••'
+            ) : (
+              <>
+                {/* The rupees roll to each new value, but not each time Home opens: a balance that did not change stands still. */}
+                <Counter value={Number(parts.whole.replaceAll(',', ''))} locale="en-IN" fontSize="1em" intro={false} />
+                {parts.fraction}
+              </>
+            )}
+          </span>
         </a>
       ) : (
-        <strong className="money">—</strong>
+        <span className="money">—</span>
       )}
     </div>
   );
@@ -148,10 +119,9 @@ export function Balance({ amount, currency, hidden, onToggleHidden }: {
 /** The FinCore mark: two bars, one paid out and one received, offset like the two sides of a ledger entry. */
 export function BrandMark() {
   return (
-    <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="currentColor" />
-      <rect x="6" y="9" width="14" height="5" rx="1.5" fill="var(--accent-fg)" />
-      <rect x="12" y="18" width="14" height="5" rx="1.5" fill="var(--accent-fg)" opacity="0.72" />
+    <svg className="brand-mark" viewBox="0 0 34 20" fill="currentColor" aria-hidden="true">
+      <rect width="24" height="8" rx="2.5" />
+      <rect x="10" y="12" width="24" height="8" rx="2.5" opacity="0.65" />
     </svg>
   );
 }

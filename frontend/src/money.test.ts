@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountProblem, describeFailure, formatMoney, formatNumber, formatShortDate, moneyParts, addToAmount } from './money';
+import { amountProblem, describeFailure, formatMoney, formatNumber, formatShortDate, moneyParts, addToAmount, caretIn, cleanAmount, groupAmount, minus, shortMoney } from './money';
 
 describe('amountProblem', () => {
   it.each(['1', '250', '99.5', '99.50', '0.01', ' 10.00 ', '1000000000', '1000000000.00'])('accepts %s', (value) => {
@@ -73,5 +73,35 @@ describe('addToAmount', () => {
   });
   it('never goes over the maximum', () => {
     expect(addToAmount('1000000000', '5000')).toBe('1000000000');
+  });
+});
+
+describe('typing an amount', () => {
+  it('keeps digits, one dot and two decimals', () => {
+    expect(['', '007', '1,00,000', '₹ 99.505', '.5', '1.2.3', '12.', 'abc'].map(cleanAmount)).toEqual(['', '7', '100000', '99.50', '0.5', '1.23', '12.', '']);
+  });
+
+  it('shows it with Indian commas, and leaves a half-typed amount alone', () => {
+    expect(['', '5', '100000', '1234567.5', '12.'].map(groupAmount)).toEqual(['', '5', '1,00,000', '12,34,567.5', '12.']);
+  });
+
+  it('keeps the caret in place, and in front of a comma', () => {
+    expect(caretIn('1,234', 0)).toBe(5);
+    expect(caretIn('1,234', 2)).toBe(3);
+    expect(caretIn('1,234', 3)).toBe(1);
+    expect(caretIn('', 4)).toBe(0);
+  });
+});
+
+describe('minus and shortMoney', () => {
+  it('subtracts in whole paise', () => {
+    expect(minus('100230.00', '12345.67')).toBe('87884.33');
+    expect(minus('0.30', '0.10')).toBe('0.20');
+    expect(minus('5', '7.5')).toBe('-2.50');
+  });
+
+  it('drops only a .00', () => {
+    expect(shortMoney('10000.00', 'INR')).toBe('₹10,000');
+    expect(shortMoney('99.50', 'INR')).toBe('₹99.50');
   });
 });

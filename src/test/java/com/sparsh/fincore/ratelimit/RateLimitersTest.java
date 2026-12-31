@@ -18,11 +18,11 @@ class RateLimitersTest {
         RateLimiters bucket = new RateLimiters(with(RateLimitProperties.Algorithm.TOKEN_BUCKET), Clock.systemUTC());
         RateLimiters window = new RateLimiters(with(RateLimitProperties.Algorithm.FIXED_WINDOW), Clock.systemUTC());
 
-        for (RateLimiter l : new RateLimiter[] {bucket.loginPerIp(), bucket.registerPerIp(), bucket.perUser(),
+        for (RateLimiter l : new RateLimiter[] {bucket.loginPerIp(), bucket.registerPerIp(), bucket.sessionPerIp(), bucket.perUser(),
                 bucket.movementsPerUser()}) {
             assertThat(l).isInstanceOf(TokenBucketLimiter.class);
         }
-        for (RateLimiter l : new RateLimiter[] {window.loginPerIp(), window.registerPerIp(), window.perUser(),
+        for (RateLimiter l : new RateLimiter[] {window.loginPerIp(), window.registerPerIp(), window.sessionPerIp(), window.perUser(),
                 window.movementsPerUser()}) {
             assertThat(l).isInstanceOf(FixedWindowLimiter.class);
         }

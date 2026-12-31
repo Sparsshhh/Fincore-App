@@ -135,6 +135,7 @@ public class LoginThrottle {
                 key, attempts, ts(windowStart), lockedUntil == null ? null : ts(lockedUntil));
     }
 
+    /** SHA-256 in hex. RefreshTokens uses it too: a random 256-bit token needs no slow hash. */
     static String keyOf(String normalizedEmail) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
@@ -150,11 +151,11 @@ public class LoginThrottle {
      * whatever the JVM's time zone or the connection's time-zone settings are. (A java.sql.Timestamp would be
      * converted using those settings, and was off by the zone's offset when they were not both UTC.)
      */
-    private static LocalDateTime ts(Instant instant) {
+    static LocalDateTime ts(Instant instant) {
         return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
-    private static Instant instantOf(ResultSet rs, int column) throws SQLException {
+    static Instant instantOf(ResultSet rs, int column) throws SQLException {
         LocalDateTime value = rs.getObject(column, LocalDateTime.class);
         return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }

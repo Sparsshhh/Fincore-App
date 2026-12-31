@@ -7,6 +7,7 @@
 #   scripts/reset-local-data.sh --yes       deletes without asking (for scripts)
 #
 # What is deleted: every user (with their wallets, transactions, ledger entries) and every audit and login-lockout row.
+# Deleting a user also signs them out everywhere (refresh_tokens).
 # What is kept: the schema, Flyway's history, and the seeded SYSTEM user and system wallet (deposits and withdrawals
 # need them, all its shards: decision 0034); every shard's balance is put back to 0, so the books balance again.
 #
@@ -22,7 +23,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) MODE=dry ;;
     --yes) MODE=yes ;;
-    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $arg (use --dry-run, --yes or --help)" >&2; exit 2 ;;
   esac
 done

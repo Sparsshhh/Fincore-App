@@ -1,32 +1,35 @@
-import { X } from 'lucide-react';
+import { ArrowDownLeft, Plus, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Transaction } from '../api';
-import { headingOf, pairOf, titleOf } from '../activity';
-import { describeFailure, formatTime, formatWhen } from '../money';
-import { Amount, Pair } from './ui';
+import { displayName, headingOf, pairOf, titleOf } from '../activity';
+import { describeFailure, formatShortDate, formatTime, formatWhen } from '../money';
+import { Amount, Face, Pair } from './ui';
 
 /** One payment in a list. The whole row is a button that opens its details. A refused payment carries a stamp. */
-export function TransactionRow({ transaction: t, onSelect, showDate = false }: {
+export function TransactionRow({ transaction: t, onSelect, showDate = false, hidden = false }: {
   transaction: Transaction;
   onSelect: (t: Transaction) => void;
   showDate?: boolean;
+  hidden?: boolean;
 }) {
-  const when = showDate ? formatWhen(t.createdAt) : formatTime(t.createdAt);
+  const when = showDate ? formatShortDate(t.createdAt) : formatTime(t.createdAt);
   return (
     <li>
       <button type="button" className="tx-row" onClick={() => onSelect(t)}>
+        <Face>
+          {t.type === 'DEPOSIT' ? <Plus size={20} /> : t.type === 'WITHDRAWAL' ? <ArrowDownLeft size={20} /> : displayName(t.counterpartyEmail ?? '?').charAt(0)}
+        </Face>
         <span className="tx-text">
           <span className="tx-title">{titleOf(t)}</span>
-          <span className="tx-sub">{when}</span>
+          <span className="tx-sub" title={t.counterpartyEmail ?? undefined}>{when}{t.counterpartyEmail && `, ${t.counterpartyEmail}`}</span>
           {t.remarks && <span className="tx-sub tx-note">{t.remarks}</span>}
         </span>
         {t.status === 'FAILED' && <span className="stamp">Refused</span>}
-        <Amount transaction={t} />
+        <Amount transaction={t} hidden={hidden} />
       </button>
     </li>
   );
 }
-
 
 /**
  * The full record of one payment, in a modal dialog. Open while `transaction` is set. Every way of closing it (the X,
@@ -61,8 +64,8 @@ export function TransactionDialog({ transaction: t, onClose }: { transaction: Tr
         <div className="dialog-body">
           <div className="dialog-head">
             <h2 id="tx-dialog-title">{headingOf(t)}</h2>
-            <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
-              <X size={18} strokeWidth={1.75} />
+            <button type="button" className="round" aria-label="Close" onClick={onClose}>
+              <X size={20} />
             </button>
           </div>
           <div className="dialog-amount">

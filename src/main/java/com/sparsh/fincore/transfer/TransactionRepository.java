@@ -2,11 +2,16 @@ package com.sparsh.fincore.transfer;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,17 +23,28 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
 
     /**
      * History: what this wallet may see (see TransactionSpecs), with optional filters and an optional cursor.
-     * A Slice, so one query for size + 1 rows and no COUNT over the whole history.
+     * A Slice, so size + 1 rows and no COUNT over the whole history.
+     * The two halves of the rule are read separately and merged: each is then the newest rows of one index, however
+     * long the history. As one query, the OR made MySQL collect and sort every row of the wallet, or scan the whole
+     * table (decision 0053). No row is in both halves: ck_transactions_distinct_wallets.
      */
     default Slice<Transaction> findVisibleTo(Long walletId, TransactionType type, TransactionStatus status,
-                                             Instant from, Instant to, Instant beforeCreatedAt, Long beforeId,
-                                             Pageable page) {
-        Specification<Transaction> spec = TransactionSpecs.visibleTo(walletId, type, status, from, to);
+                                             Instant from, Instant to, String text, Instant beforeCreatedAt,
+                                             Long beforeId, int size) {
+        Specification<Transaction> filters = TransactionSpecs.matching(type, status, from, to);
         if (beforeCreatedAt != null) {
-            spec = spec.and(TransactionSpecs.olderThan(beforeCreatedAt, beforeId));
+            filters = filters.and(TransactionSpecs.olderThan(beforeCreatedAt, beforeId));
         }
-        Specification<Transaction> chosen = spec;
-        return findBy(chosen, q -> q.slice(page));
+        List<Transaction> rows = new ArrayList<>(newest(TransactionSpecs.sentBy(walletId).and(filters)
+                .and(TransactionSpecs.mentions(text, "receiverWalletId")), size + 1));
+        rows.addAll(newest(TransactionSpecs.receivedBy(walletId).and(filters)
+                .and(TransactionSpecs.mentions(text, "senderWalletId")), size + 1));
+        rows.sort(Comparator.comparing(Transaction::getCreatedAt).thenComparing(Transaction::getId).reversed());
+        return new SliceImpl<>(rows.stream().limit(size).toList(), PageRequest.of(0, size), rows.size() > size);
+    }
+
+    private List<Transaction> newest(Specification<Transaction> which, int limit) {
+        return findBy(which, q -> q.sortBy(Sort.by(Sort.Direction.DESC, "createdAt", "id")).limit(limit).all());
     }
 
     /** Demo money added to this wallet (completed deposits) since a moment. Uses idx_transactions_receiver. */

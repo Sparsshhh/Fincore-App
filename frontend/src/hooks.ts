@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, newIdempotencyKey, type CursorPage } from './api';
 import { forgetKey, hasKey, keyFor } from './retryKey';
-import { ROUTES, type Route } from './session';
+import { ROUTES, useSession, type Route } from './session';
 
 /**
  * The page is in the URL hash (#/send), so the browser's back and forward buttons work and a link can open a page.
@@ -15,10 +15,7 @@ export function useHashRoute(): [Route, (route: Route) => void] {
   const [route, setRoute] = useState<Route>(read);
 
   useEffect(() => {
-    const changed = () => {
-      setRoute(read());
-      window.scrollTo({ top: 0 });
-    };
+    const changed = () => setRoute(read());
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
@@ -27,7 +24,6 @@ export function useHashRoute(): [Route, (route: Route) => void] {
     const hash = next === 'home' ? '#/' : `#/${next}`;
     if (window.location.hash !== hash) window.location.hash = hash;
     else setRoute(next);
-    window.scrollTo({ top: 0 });
   }, []);
 
   return [route, go];
@@ -44,13 +40,16 @@ export interface CursorList<T> {
 
 /**
  * A newest-first list read page by page with the server's cursor (statement and history share it).
- * `load(cursor)` fetches one page; changing `key` (a filter, or a counter bumped after money moved) starts over.
+ * `load(cursor)` fetches one page; changing `name` (which list, with its filter) or `version` starts over. A list seen
+ * before in this session is shown at once from its remembered first page, and replaced when the server answers.
  * A response that arrives after the list was restarted is ignored, so a slow old page can never overwrite a new one.
  */
-export function useCursorList<T>(load: (cursor: string | null) => Promise<CursorPage<T>>, key: string): CursorList<T> {
-  const [items, setItems] = useState<T[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+export function useCursorList<T>(load: (cursor: string | null) => Promise<CursorPage<T>>, name: string, version: number): CursorList<T> {
+  const { pages } = useSession();
+  const seen = () => pages.get(name) as CursorPage<T> | undefined;
+  const [items, setItems] = useState<T[]>(() => seen()?.content ?? []);
+  const [nextCursor, setNextCursor] = useState<string | null>(() => seen()?.nextCursor ?? null);
+  const [loading, setLoading] = useState(true); // the first page is asked for as soon as the list is on screen
   const [error, setError] = useState<ApiError | null>(null);
   const generation = useRef(0);
   const loadRef = useRef(load);
@@ -63,6 +62,7 @@ export function useCursorList<T>(load: (cursor: string | null) => Promise<Cursor
     loadRef.current(cursor)
       .then((page) => {
         if (mine !== generation.current) return;
+        if (!append) pages.set(name, page);
         setItems((previous) => (append ? [...previous, ...page.content] : page.content));
         setNextCursor(page.nextCursor);
       })
@@ -73,13 +73,14 @@ export function useCursorList<T>(load: (cursor: string | null) => Promise<Cursor
       .finally(() => {
         if (mine === generation.current) setLoading(false);
       });
-  }, []);
+  }, [name, pages]);
 
   useEffect(() => {
-    setItems([]);
-    setNextCursor(null);
+    const known = seen();
+    setItems(known?.content ?? []);
+    setNextCursor(known?.nextCursor ?? null);
     fetchPage(null, false);
-  }, [key, fetchPage]);
+  }, [version, fetchPage]);
 
   return {
     items,

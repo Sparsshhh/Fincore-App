@@ -91,6 +91,14 @@ describe('request', () => {
   });
 });
 
+describe('the calls that are not a plain GET or POST', () => {
+  it('a refresh posts nothing, and 204 means nobody is signed in', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+    await expect(request('/api/v1/auth/refresh', { method: 'POST' }, fetchImpl)).resolves.toBeNull();
+    expect(vi.mocked(fetchImpl).mock.calls[0]![1]).toMatchObject({ method: 'POST', body: undefined });
+  });
+});
+
 describe('withQuery', () => {
   it('leaves out empty values and encodes the rest', () => {
     expect(withQuery('/a', { size: 20, cursor: null, type: undefined })).toBe('/a?size=20');

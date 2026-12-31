@@ -18,5 +18,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    css: true, // styles.test.ts reads the stylesheet; without this Vitest hands it an empty one
   },
 });

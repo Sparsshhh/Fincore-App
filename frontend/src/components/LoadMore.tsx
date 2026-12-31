@@ -2,6 +2,7 @@ import { type CursorList } from '../hooks';
 
 /** The footer of a cursor list: a quiet note while a page loads, then "Load more" while more pages exist. */
 export function LoadMore<T>({ list }: { list: CursorList<T> }) {
+  if (list.loading && !list.hasMore) return null; // a list already on screen is only being checked again
   if (list.loading) return <p className="list-foot text-2 small">Loading…</p>;
   if (list.error) {
     return (

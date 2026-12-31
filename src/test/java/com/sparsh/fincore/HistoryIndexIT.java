@@ -3,15 +3,21 @@ package com.sparsh.fincore;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sparsh.fincore.support.AbstractIntegrationTest;
+import com.sparsh.fincore.transfer.Transaction;
+import com.sparsh.fincore.transfer.TransactionRepository;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Slice;
 
 /**
- * "History uses the indexes", measured rather than assumed: 30,000 transactions across 100 wallets, then MySQL's
- * own EXPLAIN for the history query. The SQL below is what the visibility rule (TransactionSpecs) produces, written
- * out by hand, so if the rule changes this test must change with it.
+ * "These reads use the indexes", measured rather than assumed: 30,000 transactions across 100 wallets, then MySQL's own
+ * EXPLAIN. The SQL is what TransactionRepository and LedgerEntryRepository produce, written out by hand, so if they
+ * change this test must change with them.
  */
 class HistoryIndexIT extends AbstractIntegrationTest {
 
@@ -19,21 +25,24 @@ class HistoryIndexIT extends AbstractIntegrationTest {
     private static final int TRANSACTIONS = 30_000;
     private static final int ROWS_PER_INSERT = 1_000;
 
-    private static final String HISTORY_SQL = """
-            SELECT t.* FROM transactions t
+    private static final String NEWEST = " ORDER BY t.created_at DESC, t.id DESC LIMIT 21";
+    private static final String AFTER_CURSOR = " AND (t.created_at < ? OR (t.created_at = ? AND t.id < ?))";
+    /** The two halves of the visibility rule, read separately (decision 0053). */
+    private static final String SENT = "SELECT t.* FROM transactions t WHERE t.sender_wallet_id = ?";
+    private static final String RECEIVED =
+            "SELECT t.* FROM transactions t WHERE t.receiver_wallet_id = ? AND t.status = 'COMPLETED'";
+
+    /** The rule as one plain query: slow on a busy wallet, but obviously right, so it checks the answers. */
+    private static final String RULE = """
+            SELECT t.id FROM transactions t
             WHERE (t.sender_wallet_id = ? OR (t.receiver_wallet_id = ? AND t.status = 'COMPLETED'))
             ORDER BY t.created_at DESC, t.id DESC
-            LIMIT 20""";
+            """;
 
-    /** The same list, continued with a cursor (decision 0033): everything older than (created_at, id). */
-    private static final String KEYSET_SQL = """
-            SELECT t.* FROM transactions t
-            WHERE (t.sender_wallet_id = ? OR (t.receiver_wallet_id = ? AND t.status = 'COMPLETED'))
-              AND (t.created_at < ? OR (t.created_at = ? AND t.id < ?))
-            ORDER BY t.created_at DESC, t.id DESC
-            LIMIT 21""";
+    @Autowired
+    private TransactionRepository transactions;
 
-    private long firstWalletId;
+    private long walletId;
 
     /** 100 users with wallets, then 30,000 completed transfers between them, in multi-row inserts. */
     private void seedManyTransactions() {
@@ -46,7 +55,7 @@ class HistoryIndexIT extends AbstractIntegrationTest {
         List<Map<String, Object>> wallets = jdbc.queryForList(
                 "SELECT w.id, w.user_id FROM wallets w WHERE w.type = 'USER' ORDER BY w.id");
         assertThat(wallets).hasSize(WALLETS);
-        firstWalletId = ((Number) wallets.get(0).get("id")).longValue();
+        walletId = ((Number) wallets.get(1).get("id")).longValue();   // the first one never receives anything
 
         for (int start = 0; start < TRANSACTIONS; start += ROWS_PER_INSERT) {
             StringBuilder sql = new StringBuilder("""
@@ -67,71 +76,60 @@ class HistoryIndexIT extends AbstractIntegrationTest {
         jdbc.execute("ANALYZE TABLE transactions");   // refresh the optimiser's statistics
     }
 
+    /** One step, on exactly this index, already in the right order: nothing is collected and sorted. */
+    private void assertReadsStraightDown(String index, String sql, Object... args) {
+        List<Map<String, Object>> plan = jdbc.queryForList("EXPLAIN " + sql, args);
+        assertThat(plan).hasSize(1);
+        assertThat(plan.getFirst().get("key")).as("index used, plan: %s", plan).isEqualTo(index);
+        assertThat(String.valueOf(plan.getFirst().get("Extra"))).as("no sort, plan: %s", plan).doesNotContain("filesort");
+    }
+
     @Test
-    void theHistoryQuery_usesTheSenderAndReceiverIndexes_notAFullTableScan() {
+    void bothHalvesOfTheHistory_readStraightDownTheirIndex_onTheFirstPageAndAfterACursor() {
         seedManyTransactions();
         assertThat(count("SELECT COUNT(*) FROM transactions")).isEqualTo(TRANSACTIONS);
+        Object at = jdbc.queryForObject("SELECT created_at FROM transactions ORDER BY id LIMIT 1 OFFSET 15000",
+                LocalDateTime.class);
 
-        List<Map<String, Object>> plan = jdbc.queryForList("EXPLAIN " + HISTORY_SQL, firstWalletId, firstWalletId);
-        System.out.println("HISTORY QUERY PLAN: " + plan);   // visible in the test log, for the record
-
-        Map<String, Object> row = plan.get(0);
-        String type = String.valueOf(row.get("type"));
-        String keys = String.valueOf(row.get("key"));
-        long examined = ((Number) row.get("rows")).longValue();
-        // A full scan would show type ALL and about 30,000 rows. Each wallet appears in roughly 600 of them.
-        assertThat(type).as("access type, plan: %s", plan).isNotEqualTo("ALL");
-        assertThat(keys).as("index used, plan: %s", plan).contains("idx_transactions");
-        assertThat(examined).as("rows examined, plan: %s", plan).isLessThan(TRANSACTIONS / 4);
+        assertReadsStraightDown("idx_transactions_sender", SENT + NEWEST, walletId);
+        assertReadsStraightDown("idx_transactions_receiver", RECEIVED + NEWEST, walletId);
+        assertReadsStraightDown("idx_transactions_sender", SENT + AFTER_CURSOR + NEWEST, walletId, at, at, 15_000);
+        assertReadsStraightDown("idx_transactions_receiver", RECEIVED + AFTER_CURSOR + NEWEST, walletId, at, at, 15_000);
     }
 
     @Test
-    void theHistoryQuery_returnsTheRightRowsQuickly_onALargeTable() {
+    void pagingThroughTheHistory_givesExactlyTheRowsOfTheRule_inItsOrder() {
         seedManyTransactions();
+        assertThat(count("SELECT COUNT(*) FROM transactions WHERE sender_wallet_id = ?", walletId)).isGreaterThan(100);
+        assertThat(count("SELECT COUNT(*) FROM transactions WHERE receiver_wallet_id = ?", walletId)).isGreaterThan(100);
 
-        long start = System.nanoTime();
-        List<Map<String, Object>> page = jdbc.queryForList(HISTORY_SQL, firstWalletId, firstWalletId);
-        long millis = (System.nanoTime() - start) / 1_000_000;
-        System.out.println("HISTORY PAGE QUERY TOOK " + millis + " ms on " + TRANSACTIONS + " rows");
+        List<Long> paged = new ArrayList<>();
+        Instant beforeCreatedAt = null;
+        Long beforeId = null;
+        Slice<Transaction> page;
+        do {
+            page = transactions.findVisibleTo(walletId, null, null, null, null, null, beforeCreatedAt, beforeId, 20);
+            page.forEach(t -> paged.add(t.getId()));
+            Transaction last = page.getContent().getLast();
+            beforeCreatedAt = last.getCreatedAt();
+            beforeId = last.getId();
+        } while (page.hasNext());
 
-        assertThat(page).hasSize(20);
-        assertThat(page).allSatisfy(r -> assertThat(
-                r.get("sender_wallet_id").equals(firstWalletId) || r.get("receiver_wallet_id").equals(firstWalletId)).isTrue());
-        // Newest first.
-        for (int i = 1; i < page.size(); i++) {
-            assertThat((LocalDateTime) page.get(i - 1).get("created_at"))
-                    .isAfterOrEqualTo((LocalDateTime) page.get(i).get("created_at"));
-        }
-        // Not a benchmark (that is the Milestone 5 load test), only a guard against a query that scans everything.
-        assertThat(millis).as("one history page on 30,000 rows").isLessThan(2_000);
+        assertThat(paged).isEqualTo(jdbc.queryForList(RULE, Long.class, walletId, walletId));
     }
 
     @Test
-    void aDeepCursorPage_usesTheIndexes_andReturnsExactlyTheRowsThatFollowTheCursor() {
+    void theThirtyDayTotals_areAnsweredFromTheirIndexAlone() {
         seedManyTransactions();
-        // The 201st row of the wallet's history, a client well into the list.
-        Map<String, Object> position = jdbc.queryForMap(HISTORY_SQL.replace("LIMIT 20", "LIMIT 1 OFFSET 200"),
-                firstWalletId, firstWalletId);
-        Object createdAt = position.get("created_at");
-        Object id = position.get("id");
+        jdbc.update("INSERT INTO ledger_entries (transaction_id, wallet_id, direction, amount, balance_after, created_at) "
+                + "SELECT id, sender_wallet_id, 'DEBIT', amount, 0, created_at FROM transactions");
+        jdbc.execute("ANALYZE TABLE ledger_entries");
 
-        List<Map<String, Object>> plan = jdbc.queryForList("EXPLAIN " + KEYSET_SQL,
-                firstWalletId, firstWalletId, createdAt, createdAt, id);
-        System.out.println("KEYSET QUERY PLAN: " + plan);
-        Map<String, Object> row = plan.get(0);
-        assertThat(String.valueOf(row.get("type"))).as("access type, plan: %s", plan).isNotEqualTo("ALL");
-        assertThat(String.valueOf(row.get("key"))).as("index used, plan: %s", plan).contains("idx_transactions");
-        assertThat(((Number) row.get("rows")).longValue()).as("rows examined, plan: %s", plan)
-                .isLessThan(TRANSACTIONS / 4);
-
-        // And it is exactly the page that follows: the same 21 rows an OFFSET query reaches by walking past 201.
-        List<Long> byCursor = idsOf(jdbc.queryForList(KEYSET_SQL, firstWalletId, firstWalletId, createdAt, createdAt, id));
-        List<Long> byOffset = idsOf(jdbc.queryForList(HISTORY_SQL.replace("LIMIT 20", "LIMIT 21 OFFSET 201"),
-                firstWalletId, firstWalletId));
-        assertThat(byCursor).hasSize(21).containsExactlyElementsOf(byOffset);
-    }
-
-    private static List<Long> idsOf(List<Map<String, Object>> rows) {
-        return rows.stream().map(r -> ((Number) r.get("id")).longValue()).toList();
+        Map<String, Object> plan = jdbc.queryForList("EXPLAIN SELECT SUM(amount) FROM ledger_entries "
+                + "WHERE wallet_id = ? AND direction = 'DEBIT' AND created_at >= NOW(6) - INTERVAL 1 HOUR",
+                walletId).getFirst();
+        assertThat(plan.get("key")).as("plan: %s", plan).isEqualTo("idx_ledger_totals");
+        assertThat(String.valueOf(plan.get("Extra"))).as("plan: %s", plan).contains("Using index");
+        assertThat(((Number) plan.get("rows")).longValue()).as("only the period is read, plan: %s", plan).isLessThan(100);
     }
 }
