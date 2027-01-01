@@ -122,7 +122,11 @@ npm ci                       # once
 npm test                     # unit tests (Vitest)
 npm run build                # type check and production build into frontend/dist
 npm run dev                  # http://localhost:5173 with hot reload; /api is proxied to the app on 8080
+npx playwright install chromium   # once, for the browser tests
+npm run test:e2e             # four browser tests against the running app (demo deposits on); FINCORE_URL if it is not on 8080
 ```
+
+Each run of the browser tests creates 7 accounts and the app allows 10 sign-ups an hour, so restart the app before running them again.
 
 Then `mvn package` (from the project root) puts the build into `target/fincore.jar`. The web app looks like a phone wallet (decision 0054). Home is a stack of four cards: FinCore Cash with the balance (which can be hidden), the people you paid, money in and out for the last 30 days with a bar per day, a ring of where it went and an optional monthly limit (`GET /api/v1/wallet/summary` and `/spending`), and the statement. Tapping a card brings it to the front and shows what belongs to it. Send, Add and Withdraw open as a sheet over the wallet, with recent people, quick amounts and an amount you can type. Activity is grouped by day, with a search (person, note or amount), a filter and a detail view for each payment. The statement can be read for one month and saved as a PDF (through the browser's print window) or a spreadsheet file (CSV). Both lists are read page by page with the server's cursor. Two buttons at the top switch between light and dark, and turn the mirror (glass and reflections) on and off; both choices are remembered on the device. The rolling balance is copied from [React Bits](https://reactbits.dev) (licence in `frontend/src/components/reactbits/`).
 
@@ -241,6 +245,7 @@ The tests are the product. What they prove, and how the important ones were chec
 
 | Claim | Test | Checked how |
 |---|---|---|
+| In a real browser, pressing Confirm again and again, or paying again after the reply got lost, pays once | `frontend/e2e/payments.spec.ts` | Balances read from the server; **mutation:** a new key for every try failed the lost reply, and dropping the press guard as well failed both |
 | No overdraw under a concurrent drain: 30 transfers of 10 against a balance of 100 give exactly 10 successes and 20 clean 422 rejections, never a 500 or 503 | `TransferConcurrencyIT` | Repeated 5 times; all requests start together behind a latch |
 | No deadlock for opposite transfers (A to B and B to A) or a three-wallet cycle | `TransferConcurrencyIT` | **Mutation:** locking the sender first instead of the lower id made 10 of the 25 runs fail |
 | Parallel deposits and withdrawals never lose or invent money | `DepositWithdrawConcurrencyIT` | **Mutation:** removing the row lock made all 9 runs fail |
@@ -362,7 +367,7 @@ The database, the JVM and the JDBC connection all run in UTC.
 
 ## What is and is not verified
 
-**Verified by running it:** all 438 backend tests and 68 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
+**Verified by running it:** all 438 backend tests, 68 web app tests and 4 browser tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
 
 **Not verified:**
 - **There is no automated dependency scan.** A manual lookup on 2026-12-24 (osv.dev) left 5 advisories in the Java libraries, none judged to apply, and none in the npm packages. Spring Boot may not be current. Move to supported versions before any deployment.
