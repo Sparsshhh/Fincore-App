@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Browser tests against the whole running system: the page, the API and MySQL. How to run them is in the README, under "The web app".
+// Browser tests against the whole running system: the page, the API and MySQL. How to run them is in docs/web-app.md.
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,

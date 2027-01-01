@@ -29,7 +29,7 @@ stateless apart from the rate-limit counters (decision 0032), so more instances 
 
 ## What one database can do (measured, on a laptop)
 
-The load test (README) ran against one MySQL container on a MacBook (Apple M2) sharing its CPUs with the load
+The [load test](load-test.md) ran against one MySQL container on a MacBook (Apple M2) sharing its CPUs with the load
 generator, on mains power with the app inside Docker (decision 0035): about **850 transfers per second and 1,190
 deposits per second** at p99 below 81 ms, and about 1,550 balance and history reads per second. That is roughly 90 times
 the peak above for transfers and 50 times for reads. A server will do better than a laptop, but treat the order of
