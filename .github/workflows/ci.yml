@@ -36,3 +36,16 @@ jobs:
       # Proves the image builds from a clean checkout. It is not pushed anywhere: v1 has no deployed environment.
       - name: Build the Docker image
         run: docker build -t fincore:ci .
+      # The whole system in Docker Compose, and a real browser paying through it.
+      - name: Browser tests
+        run: |
+          ./scripts/init-env.sh
+          echo 'FINCORE_DEMO_DEPOSITS_ENABLED=true' >> .env
+          docker compose up --build -d
+          timeout 120 sh -c 'until curl -sf localhost:8080/actuator/health; do sleep 2; done'
+          cd frontend
+          ./node_modules/.bin/playwright install --with-deps chromium
+          npm run test:e2e
+      - name: What the app logged
+        if: failure()
+        run: docker compose logs app
