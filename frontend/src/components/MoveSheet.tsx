@@ -104,7 +104,9 @@ export function MoveSheet({ mode, wallet, summary, payee, people, hidden, onClos
     closing.current = true;
     dialog.current?.setAttribute('data-closing', '');
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240;
-    await dialog.current?.animate([{ translate: '0 0' }, { translate: '0 110%' }], { duration, easing: 'cubic-bezier(.5, 0, .9, .4)', fill: 'forwards' }).finished;
+    await dialog.current
+      ?.animate([{ translate: '0 0' }, { translate: '0 110%' }], { duration, easing: 'cubic-bezier(.5, 0, .9, .4)', fill: 'forwards' })
+      .finished.catch(() => undefined); // a cancelled animation must not leave the sheet stuck open
     onClose(owed.current?.confirmed !== undefined);
   }
 
@@ -185,15 +187,15 @@ export function MoveSheet({ mode, wallet, summary, payee, people, hidden, onClos
 
   const busy = step === 'sending' || step === 'done';
   return (
-    <dialog
+    <dialog // NOSONAR S1082: the click only closes the sheet from outside it; Esc does the same, through onCancel
       ref={dialog}
       className="sheet"
       aria-labelledby="sheet-title"
       onCancel={(event) => {
         event.preventDefault(); // Esc: close through close(), which waits for a payment on its way
-        close();
+        void close();
       }}
-      onClick={(event) => event.target === dialog.current && close()}
+      onClick={(event) => event.target === dialog.current && void close()}
     >
       {step === 'who' ? (
         <form className="sheet-body" onSubmit={pickReceiver} noValidate>
