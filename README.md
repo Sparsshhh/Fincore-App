@@ -8,7 +8,7 @@ A digital wallet backend built on a **double-entry ledger**. Users register, hol
 
 Java 21, Spring Boot, MySQL 8.4. One modular service, one database, and a React web app served by the same jar (decisions 0036, 0039).
 
-**Status: v1 is complete (milestones 0 to 5).** 438 backend tests pass on Java 21: 103 unit tests and 335 integration tests that run against a real MySQL 8.4 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
+**Status: v1 is complete (milestones 0 to 5).** 446 backend tests pass on Java 21: 103 unit tests and 343 integration tests that run against a real MySQL 8.4 started by Testcontainers. It has not been deployed anywhere. The GitHub Actions pipeline (web tests and build, all backend tests, Docker image build) passes on GitHub. See [What is and is not verified](#what-is-and-is-not-verified).
 
 ## Screenshots
 
@@ -79,7 +79,7 @@ docker compose up --build    # MySQL 8.4 and the app; ready in about 15 seconds
 
 **To try the money flow you must switch on demo deposits.** The deposit endpoint creates money out of nothing, so it does not exist unless you ask for it (decision 0031). Put `FINCORE_DEMO_DEPOSITS_ENABLED=true` in `.env` before `docker compose up`. Even then one deposit is limited to ₹10,000 and top-ups to ₹2,00,000 in a calendar month. Separately, a wallet never holds more than ₹2,00,000, however the money arrives (decision 0050). With the default (off) the path answers 404 and is absent from the API documentation.
 
-Then open **http://localhost:8080** for the web app: create an account, add money, send it, and read your history and statement. To call the API directly instead, open **http://localhost:8080/swagger-ui/index.html**, register and log in with the two public endpoints, press **Authorize**, paste the access token, and every other endpoint works. Money movements need an `Idempotency-Key` header (any UUID).
+Then open **http://localhost:8080** for the web app: create an account (or press **Try it as a guest**), add money, send it, and read your history and statement. The three people a guest is offered exist only after `scripts/reset-local-data.sh`, which deletes everything else. To call the API directly instead, open **http://localhost:8080/swagger-ui/index.html**, register and log in with the two public endpoints, press **Authorize**, paste the access token, and every other endpoint works. Money movements need an `Idempotency-Key` header (any UUID).
 
 - Health: `curl localhost:8080/actuator/health`
 - Stop: `docker compose down`. Wipe the data too: `docker compose down -v`.
@@ -139,7 +139,7 @@ How it handles money and sessions:
 
 `scripts/run-local.sh` starts MySQL in Docker (host port 3307) and the built jar (`npm run build` in `frontend/`, then `mvn package`), with demo deposits on. Then open http://localhost:8080 for the web app, or http://localhost:8080/swagger-ui.html to try the API. It listens on this machine only; set `SERVER_ADDRESS=0.0.0.0` to reach it from another device on a network you trust.
 
-`scripts/reset-local-data.sh` empties the local database and keeps the schema, for a clean slate. It deletes every user, wallet, transaction, ledger entry, audit row and lockout counter, keeps the seeded system user and system wallet, and puts the system wallet's balance back to 0 so the books balance on an empty ledger. It runs as the owner account (the application account cannot delete ledger or audit rows, decision 0031), only against the Compose `mysql` service, and runs as one transaction. Restart the app afterwards to clear its in-memory rate-limit counters.
+`scripts/reset-local-data.sh` empties the local database and keeps the schema, for a clean slate. It deletes every user, wallet, transaction, ledger entry, audit row and lockout counter, keeps the seeded system user and system wallet, and puts the system wallet's balance back to 0 so the books balance on an empty ledger. It also creates three people (`asha`, `kabir` and `meera` at `demo.example`) for a guest account to send money to. It runs as the owner account (the application account cannot delete ledger or audit rows, decision 0031), only against the Compose `mysql` service, and runs as one transaction. Restart the app afterwards to clear its in-memory rate-limit counters.
 
 ```bash
 scripts/reset-local-data.sh --dry-run   # show the row counts, change nothing
@@ -192,7 +192,7 @@ The statement and the history are read newest first and continued with a cursor,
 | Every authenticated request | 120 per minute | user | 429 `TOO_MANY_REQUESTS` |
 | Transfer, withdraw, deposit | 30 per minute, in addition | user | 429 `TOO_MANY_REQUESTS` |
 
-The request limits are a **token bucket** by default (`fincore.rate-limit.algorithm`: `token-bucket` or `fixed-window`). Every answer from a limited path carries `RateLimit-Limit` (the burst size), `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the full allowance is back), so a client can slow down before it is refused; a refusal also carries `Retry-After`, and a client should wait that long and not retry in a tight loop. Change the numbers under `fincore.rate-limit` and `fincore.login-lockout` in `application.yml`. An IPv6 client is counted by its /64 network. The request limits are counted in memory by each instance; the lockout is in the database. The client address is the TCP peer address, never a forwarded header (a client could forge one), so **behind a reverse proxy set `server.forward-headers-strategy=native` and `server.tomcat.remoteip.internal-proxies` to your proxy's address**, otherwise every client shares the proxy's allowance.
+The request limits are a **token bucket** by default (`fincore.rate-limit.algorithm`: `token-bucket` or `fixed-window`). Every answer from a limited path carries `RateLimit-Limit` (the burst size), `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the full allowance is back), so a client can slow down before it is refused; a refusal also carries `Retry-After`, and a client should wait that long and not retry in a tight loop. Change the numbers under `fincore.rate-limit` and `fincore.login-lockout` in `application.yml`. An IPv6 client is counted by its /64 network. The request limits are counted in memory by each instance; the lockout is in the database. The client address is the TCP peer address, never a forwarded header (a client could forge one), so **behind a reverse proxy set `server.forward-headers-strategy=native`**, otherwise every client shares the proxy's allowance. Tomcat then believes the header only from a private address; set `server.tomcat.remoteip.internal-proxies` if your proxy has another one, and check that the proxy replaces or extends the header ([hosting guide](docs/hosting.md#visitor-addresses)).
 
 **A path with a percent-encoded character is refused with 400** (decision 0040). Every limit matches the decoded path Spring routes on, and no FinCore path needs encoding, so `/api/v1/%74ransfers` cannot reach the transfer endpoint while skipping its limit, as it once could. Query strings may be encoded as usual.
 
@@ -335,6 +335,7 @@ com.sparsh.fincore
 frontend/                         the web app: React + TypeScript + Vite (src/api.ts is the one API client)
 src/main/resources/db/migration   V1 to V11: the schema, versioned (Hibernate only validates it)
 docs/decisions.md                 every design decision, its reason, and the accepted gaps
+docs/hosting.md                   how to run it as a public demo: services, settings, checks, cost
 docs/capacity.md                  the capacity estimate: requests a second, storage a year, what breaks first
 loadtest/LoadTest.java            the load test
 scripts/init-env.sh               creates .env with random secrets
@@ -356,16 +357,18 @@ Everything secret or environment-specific comes from environment variables. The 
 | `FINCORE_JWT_SECRET` | Token signing key, at least 32 random bytes (no default) |
 | `FINCORE_DB_URL`, `FINCORE_DB_USER` | Database location and the application's account (defaults for local development) |
 | `FINCORE_MYSQL_PORT` | Host port for MySQL in Docker Compose (default 3306) |
+| `FINCORE_DB_CA` | The database's CA certificate as PEM text, for a connection with `sslMode=VERIFY_CA` ([hosting guide](docs/hosting.md)). Unset locally |
+| `PORT` | The port the app listens on (default 8080) |
 | `FINCORE_RECONCILIATION_CRON` | Schedule of the reconciliation job (default `0 0 2 * * *`, UTC) |
 
 The database, the JVM and the JDBC connection all run in UTC.
 
 ## What is and is not verified
 
-**Verified by running it:** all 438 backend tests and 68 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
+**Verified by running it:** all 446 backend tests and 71 web app tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
 
 **Not verified:**
-- **There is no automated dependency scan.** A manual lookup on 2026-12-24 (osv.dev) left 5 advisories in the Java libraries, none judged to apply, and none in the npm packages. Spring Boot may not be current. Move to supported versions before any deployment.
+- **There is no automated dependency scan.** A manual lookup on 2027-01-02 (osv.dev) found advisories in 7 Java libraries (Spring Boot 3.5, Spring Framework 6.2, Spring Security 6.5 and commons-lang3) and none in the npm packages. None is judged to apply: they concern request matchers, form binding, XSLT views and event streams that this code does not use. But the 3.5 line gets no more free fixes, so moving to Spring Boot 4 is the next step before anything more serious than a demo.
 - **Tests ran on Java 25 until decision 0038**, which hid a real bug (decision 0035: the clock failed on Java 21 only, so login was broken in the image while every test passed). Now the pom refuses to build on anything but Java 21, the version of the image and CI, and the whole suite passes on it.
 
 ## Known limits (accepted for v1, on purpose)

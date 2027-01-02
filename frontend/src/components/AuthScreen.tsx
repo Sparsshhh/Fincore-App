@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, type TokenResponse } from '../api';
+import { guestAccount } from '../guest';
 import { lightUp } from '../theme';
 import { ErrorNotice } from './ErrorNotice';
 import { LookButtons } from './Look';
@@ -27,17 +28,25 @@ export function AuthScreen({ onSignedIn, notice }: Props) {
 
   useEffect(() => lightUp(0), []);
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
+    enter(email.trim(), password, registering);
+  }
+
+  function enterAsGuest() {
+    const guest = guestAccount();
+    enter(guest.email, guest.password, true);
+  }
+
+  async function enter(address: string, secret: string, isNew: boolean) {
     setBusy(true);
     setError(null);
     try {
-      const address = email.trim();
-      if (registering) {
-        await api.register(address, password);
+      if (isNew) {
+        await api.register(address, secret);
         setMode('login'); // the account exists now: if signing in fails, a retry must sign in, not register again
       }
-      onSignedIn(await api.login(address, password));
+      onSignedIn(await api.login(address, secret));
     } catch (caught) {
       setError(caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN', String(caught)));
       setBusy(false);
@@ -73,6 +82,10 @@ export function AuthScreen({ onSignedIn, notice }: Props) {
             </div>
           )}
 
+          {registering && (
+            <p className="notice">This is a demo with no real money. Please don’t use a real password. Accounts are deleted regularly.</p>
+          )}
+
           <form onSubmit={submit} className="auth-form">
             <div className="field">
               <label htmlFor="email">Email</label>
@@ -106,6 +119,11 @@ export function AuthScreen({ onSignedIn, notice }: Props) {
               {busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}
             </button>
           </form>
+
+          <button type="button" className="button button-secondary button-block" disabled={busy} onClick={enterAsGuest}>
+            Try it as a guest
+          </button>
+          <p className="text-2 small">No email, no real money. Gone when you sign out.</p>
 
           <p className="auth-switch text-2">
             {registering ? 'Already have an account?' : 'New to FinCore?'}{' '}

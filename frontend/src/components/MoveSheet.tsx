@@ -219,7 +219,7 @@ export function MoveSheet({ mode, wallet, summary, payee, people, hidden, onClos
           </div>
           <ErrorNotice error={error} />
           {people.length > 0 && (
-            <ul className="people" aria-label="Recent">
+            <ul className="people" aria-label="People to pay">
               {people.map((email) => (
                 <li key={email}>
                   <button type="button" className="tx-row" onClick={() => choose(email)}>

@@ -375,3 +375,13 @@ Three findings from the whole-project review (decision 0040 and the panel notes)
 ## 0060 Search in Activity
 - **`GET /api/v1/transactions?q=`** finds the other person's email, the note, or an exact amount. It is one more condition on top of the visibility rule, so it can never show a payment the user may not see. `%` and `_` are ordinary characters.
 - **It reads the user's own payments and tests each one.** "Contains" cannot use an index. That is fine for thousands of payments in one wallet. For much more, a full-text index is the next step.
+
+## 0061 Ready to run as a public demo
+The setup is in [`hosting.md`](hosting.md). It is a demo, never a real wallet. What had to change:
+- **One host for the app and the database**, always on, one copy. A host that puts the app to sleep would make the first visitor wait for the start (16 seconds on one CPU, measured on a laptop) and would skip the nightly jobs. Several copies would multiply the in-memory limits (0032).
+- **`PORT` sets the port**, 8080 without it.
+- **The database connection can be checked.** `docker/start.sh` puts the CA certificate of `FINCORE_DB_CA` where the JDBC driver looks, for `sslMode=VERIFY_CA`. Tried both ways: the right certificate connects, another one is refused.
+- **Visitor addresses behind the proxy** come from `server.forward-headers-strategy=native`, set on the host only. `X-Forwarded-For` was chosen over `X-Real-IP` because Tomcat takes its last address that is not private: that is right whether the proxy replaces the header or adds to it, and `X-Real-IP` is right only when it replaces it. A proxy that passes the header through untouched would break the limits, so the live site has to be tested for that.
+- **Everything is deleted every night.** `docker/mysql/reset.sql` runs as the owner, as a job of its own, after the books were checked. The ledger rule is not bent: no row is edited or picked out, the whole book is closed and a new one starts at zero. Ids are not handed out again, so a token from before the reset opens nobody's wallet. `DemoResetIT` covers this, also while money is moving.
+- **A guest account** is one click: the page registers a made-up address under `demo.example` with a random password. Nothing new on the server, and the sign-up limit holds for it. Three ready-made people can be paid; nobody can sign in as them. Their wallets have the usual cap, so on a busy day they can fill up until the next reset.
+- **Accepted.** The sign-up form still says when an address is taken (0012). Visitors can see each other's address only after a payment between them.
