@@ -49,7 +49,7 @@ export function TransactionDialog({ transaction: t, onClose }: { transaction: Tr
 
   const sides = t ? pairOf(t) : null;
   return (
-    <dialog
+    <dialog // NOSONAR S1082: the click only closes the dialog from outside it; Esc does the same, through onCancel
       ref={dialog}
       className="dialog"
       aria-labelledby="tx-dialog-title"

@@ -6,7 +6,7 @@ FROM node:24-alpine AS web
 WORKDIR /web
 # Dependencies first, from the lock file exactly, so editing the app does not re-download them.
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-fund --no-audit
+RUN npm ci --ignore-scripts --no-fund --no-audit
 COPY frontend/ ./
 RUN npm run build
 
