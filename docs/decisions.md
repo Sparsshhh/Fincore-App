@@ -2,7 +2,7 @@
 
 One entry per decision: what, and why. Newest at the bottom.
 
-## 0001 Spring Boot 3.5.x, pinned
+## 0001 Spring Boot 3.5.x, pinned (4.2 since decision 0062)
 Pinned in `pom.xml` so builds are repeatable. Bump deliberately. (Chosen as a version known to work with the Spring Data, Flyway and Testcontainers APIs used here; confirm the latest stable when convenient.)
 
 ## 0002 Hibernate validates, Flyway migrates
@@ -385,3 +385,12 @@ The setup is in [`hosting.md`](hosting.md). It is a demo, never a real wallet. W
 - **Everything is deleted every night.** `docker/mysql/reset.sql` runs as the owner, as a job of its own, after the books were checked. The ledger rule is not bent: no row is edited or picked out, the whole book is closed and a new one starts at zero. Ids are not handed out again, so a token from before the reset opens nobody's wallet. `DemoResetIT` covers this, also while money is moving.
 - **A guest account** is one click: the page registers a made-up address under `demo.example` with a random password. Nothing new on the server, and the sign-up limit holds for it. Three ready-made people can be paid; nobody can sign in as them. Their wallets have the usual cap, so on a busy day they can fill up until the next reset.
 - **Accepted.** The sign-up form still says when an address is taken (0012). Visitors can see each other's address only after a payment between them.
+
+## 0062 Spring Boot 4.2
+Spring Boot 3.5 gets no more free security fixes, and a lookup on 2027-01-02 found 12 advisory entries in its libraries that are fixed only in the next major versions. None applied to this code, but the next one might. Now: Spring Boot 4.2.1, Spring Framework 7.1, Spring Security 7.2, Hibernate 7.4, Tomcat 11, Jackson 3.1, Flyway 12, springdoc 3.3, Testcontainers 2. Java stays at 21. The four version overrides in the pom are gone, because Boot's own versions are newer. The same lookup now finds nothing.
+- **A query string that cannot be read is a 400.** Tomcat 10 dropped a parameter it could not decode (`?page=%zz`); Tomcat 11 throws, and also when there are more than 1,000 parameters. Unhandled, that was a 500 and a stack trace in the log, for any signed-in user. `GlobalExceptionHandler` answers 400, and `RawHttpIT` tries it on every kind of path, with and without a token.
+- **Hibernate's duplicate-key log lines** (decision 0030) come from the logger `org.hibernate.orm.jdbc.error` now. `QuietLogIT` caught that the old setting had silently stopped working.
+- **Strict reading of bodies** (decision 0029) is `spring.jackson.read.strict-duplicate-detection` now, not `parser`.
+- **The proxy setting of decision 0061** is `server.request.header.forwarded.strategy=web-server` now, not `server.forward-headers-strategy=native`.
+- **Checked beyond the tests:** the old and the new jar, one after the other on the same database, answered 180 requests (39 of them deposits, most with an odd body) with the same status and the same content. What differs: fixed-length instead of chunked answers, a `Vary` header less, an empty `Accept-Query` header on OPTIONS, and the order of the two fields in `/actuator/health`. The set-up of `hosting.md` was rehearsed again, including a wrong certificate being refused.
+- **Left for later:** some test helpers and two HTTP status names are deprecated and still work.

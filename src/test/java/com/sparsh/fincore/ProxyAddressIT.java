@@ -12,13 +12,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
- * Decision 0061: the public demo runs behind the host's proxy, with server.forward-headers-strategy=native. Every visitor
+ * Decision 0061: the public demo runs behind the host's proxy, with server.request.header.forwarded.strategy=web-server. Every visitor
  * must get an allowance of their own, and a visitor must not get a new one by writing an X-Forwarded-For header. Over
  * real HTTP, because Tomcat reads the header before MockMvc would see the request. The test is the proxy: it connects
  * from 127.0.0.1, which is one of the private addresses Tomcat trusts.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "server.forward-headers-strategy=native",
+        "server.request.header.forwarded.strategy=web-server",
         "fincore.rate-limit.login-per-ip=3",
         "fincore.rate-limit.login-window=10m"})
 class ProxyAddressIT extends AbstractIntegrationTest {

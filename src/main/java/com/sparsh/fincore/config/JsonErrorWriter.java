@@ -1,6 +1,5 @@
 package com.sparsh.fincore.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sparsh.fincore.common.ApiError;
 import com.sparsh.fincore.common.ErrorCode;
 import com.sparsh.fincore.ratelimit.RateLimiter;
@@ -12,6 +11,7 @@ import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Writes the standard JSON error from a servlet filter or a security handler, which run before Spring MVC and so

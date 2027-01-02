@@ -56,7 +56,7 @@ sequenceDiagram
 
 ## How I know
 
-446 backend tests (343 of them against a real MySQL), 71 web app tests, and 4 that make payments in a real browser. GitHub runs them all on every push.
+447 backend tests (344 of them against a real MySQL), 71 web app tests, and 4 that make payments in a real browser. GitHub runs them all on every push.
 
 | I tried to | What happened |
 |---|---|

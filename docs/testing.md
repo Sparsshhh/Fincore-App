@@ -4,7 +4,7 @@
 
 ## Evidence
 
-446 backend tests run on Java 21: 103 unit tests and 343 integration tests against a real MySQL 8.4 started by Testcontainers. The web app has 71 tests of its own, and 4 more make payments in a real browser (Playwright).
+447 backend tests run on Java 21: 103 unit tests and 344 integration tests against a real MySQL 8.4 started by Testcontainers. The web app has 71 tests of its own, and 4 more make payments in a real browser (Playwright).
 
 The tests are the product. What they prove, and how the important ones were checked:
 
@@ -35,10 +35,10 @@ The tests are the product. What they prove, and how the important ones were chec
 
 ## What is and is not verified
 
-**Verified by running it:** all 446 backend tests, 71 web app tests and 4 browser tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
+**Verified by running it:** all 447 backend tests, 71 web app tests and 4 browser tests; the full Docker Compose stack before decision 0045 (the app turned healthy in about 15 seconds, ran the migrations, ran as a non-root user, and a register, login, deposit, transfer and replay worked over real HTTP); on 2026-12-24 the multi-stage image build and the whole Compose stack with its `migrate` service on an empty database (register, login, deposits up to the wallet limit, a refusal, a transfer and a withdrawal over real HTTP); the load test and the reconciliation checks on its data; and on 2026-12-04 the jar under full load inside the runtime image (Java 21), after the clock fix of decision 0035. After the move to MySQL 8.4 the Compose stack was started again on an empty database (register, login, deposit, withdraw).
 
 **Not verified:**
-- **CI has no dependency security scan.** Dependabot opens weekly update pull requests (decision 0044). A manual lookup on 2027-01-02 (osv.dev) found advisories in 7 Java libraries (Spring Boot 3.5, Spring Framework 6.2, Spring Security 6.5 and commons-lang3) and none in the npm packages. None is judged to apply: they concern request matchers, form binding, XSLT views and event streams that this code does not use. But the 3.5 line gets no more free fixes, so moving to Spring Boot 4 is the next step before anything more serious than a demo.
+- **CI has no dependency security scan.** Dependabot opens weekly update pull requests (decision 0044). A manual lookup on 2027-01-02 (osv.dev), after the move to Spring Boot 4.2 (decision 0062), found no known advisory in any of the 110 libraries in the jar or in the npm packages. Such a lookup is only true for the day it was made.
 - **Tests ran on Java 25 until decision 0038**, which hid a real bug (decision 0035: the clock failed on Java 21 only, so login was broken in the image while every test passed). Now the pom refuses to build on anything but Java 21, the version of the image and CI, and the whole suite passes on it.
 
 ## Known limits (accepted for v1, on purpose)

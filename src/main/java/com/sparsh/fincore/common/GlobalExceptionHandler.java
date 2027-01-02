@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -94,6 +95,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RequestRejectedException.class)
     ResponseEntity<ApiError> rejectedByFirewall(RequestRejectedException e, HttpServletRequest req) {
         return respond(ErrorCode.VALIDATION_FAILED, List.of("request: contains characters that are not allowed"), req);
+    }
+
+    /** Tomcat could not decode the query string (?page=%zz) or it has too many parameters. Tomcat 10 dropped those silently. */
+    @ExceptionHandler(InvalidParameterException.class)
+    ResponseEntity<ApiError> undecodableParameter(InvalidParameterException e, HttpServletRequest req) {
+        return respond(ErrorCode.VALIDATION_FAILED, List.of("request: the query string cannot be read"), req);
     }
 
     /**

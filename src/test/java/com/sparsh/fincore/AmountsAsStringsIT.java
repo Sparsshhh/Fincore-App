@@ -5,12 +5,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.sparsh.fincore.support.AbstractIntegrationTest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Decision 0031: every amount leaves the API as a JSON string. A JSON number is a 64-bit float in JavaScript, which
@@ -34,7 +34,7 @@ class AmountsAsStringsIT extends AbstractIntegrationTest {
 
     private static void walk(JsonNode node, List<String> found) {
         if (node.isObject()) {
-            node.fields().forEachRemaining(e -> {
+            node.properties().forEach(e -> {
                 if (AMOUNT_FIELDS.contains(e.getKey())) {
                     assertThat(e.getValue().isTextual()).as(e.getKey() + " must be a JSON string, was " + e.getValue()).isTrue();
                     found.add(e.getValue().asText());

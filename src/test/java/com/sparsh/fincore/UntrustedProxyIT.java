@@ -16,7 +16,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
  * 192.0.2.1 is trusted and the test connects from 127.0.0.1, so it stands for a caller who reached the service directly.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "server.forward-headers-strategy=native",
+        "server.request.header.forwarded.strategy=web-server",
         "server.tomcat.remoteip.internal-proxies=192\\.0\\.2\\.1",
         "fincore.rate-limit.login-per-ip=3",
         "fincore.rate-limit.login-window=10m"})

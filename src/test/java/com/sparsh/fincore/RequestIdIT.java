@@ -5,7 +5,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.sparsh.fincore.common.RequestId;
 import com.sparsh.fincore.support.AbstractIntegrationTest;
 import com.sparsh.fincore.support.LogCapture;
@@ -14,6 +13,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.JsonNode;
 
 /** Decision 0033: every request has an id, and the same id is in the header, in the error body and in the log. */
 class RequestIdIT extends AbstractIntegrationTest {

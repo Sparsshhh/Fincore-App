@@ -41,7 +41,7 @@ spring:
   jackson:
     # Decision 0029. A request body is read strictly, because for money "which value did the server use?"
     # must have one answer, and a gateway or logger in front of this service may answer it differently.
-    parser:
+    read:
       # {"amount":"1.00","amount":"999999.00"} is refused with a 400. Without this Jackson failed on a repeated
       # record property in a way Spring reports as a 500, and for other types the last value silently won.
       strict-duplicate-detection: true
@@ -80,7 +80,7 @@ logging:
     # user could write ERROR lines at will and drown a real alert. Hibernate's line adds nothing: a genuine
     # database fault still reaches GlobalExceptionHandler, which logs it with the full cause (and a lock timeout
     # or deadlock is logged there as a WARN before the 503).
-    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
+    org.hibernate.orm.jdbc.error: "OFF"
 
 fincore:
   currency: INR
