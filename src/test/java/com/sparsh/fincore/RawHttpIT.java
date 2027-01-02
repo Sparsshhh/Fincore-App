@@ -214,10 +214,23 @@ class RawHttpIT extends AbstractIntegrationTest {
         String direct = request("GET /error", auth(), "");
         assertThat(status(direct)).isEqualTo(404);
         assertThat(direct).contains("\"code\":\"NOT_FOUND\"");
-        // Tomcat drops a parameter it cannot decode, so these are ordinary requests with the default paging.
-        for (String target : new String[]{"/api/v1/transactions?page=%zz", "/api/v1/transactions?page=%",
-                "/api/v1/transactions?%zz=1", "/api/v1/transactions?&&==&="}) {
-            assertThat(status(request("GET " + target, auth(), ""))).as(target).isEqualTo(200);
+        assertQuietLog();
+    }
+
+    /** Tomcat 11 throws where Tomcat 10 dropped the parameter. It must be a 400, for anyone, and never fill the log. */
+    @Test
+    void aQueryStringThatCannotBeRead_isA400_andNeverA500() throws Exception {
+        String[] queries = {"?page=%zz", "?page=%", "?%zz=1", "?=1", "?" + "a&".repeat(1100)};
+        for (String query : queries) {
+            String reply = request("GET /api/v1/transactions" + query, auth(), "");
+            assertThat(status(reply)).as(abbreviate(query)).isEqualTo(400);
+            assertThat(reply).contains("\"code\":\"VALIDATION_FAILED\"");
+            for (String path : new String[]{"GET /api/v1/transactions", "GET /", "GET /actuator/health", "GET /error",
+                    "GET /v3/api-docs", "GET /nothing-here", "POST /api/v1/auth/login", "POST /api/v1/auth/refresh"}) {
+                for (String headers : new String[]{"", auth()}) {
+                    assertThat(status(request(path + query, headers, ""))).as(path + abbreviate(query)).isLessThan(500);
+                }
+            }
         }
         assertQuietLog();
     }

@@ -1,7 +1,7 @@
 # Weekly pull requests for out-of-date or vulnerable dependencies (decision 0044).
 # Major versions of the platform are ignored on purpose, because moving them is a project of its own:
 #  - Java is pinned to 21 (decision 0038; the build refuses any other version), so no newer Java images.
-#  - Spring Boot 4 and springdoc 3 go together and need migration work.
+#  - Majors of Spring Boot and springdoc go together and need migration work (decision 0062).
 #  - Node stays on the 24 LTS line.
 # Minor and patch updates, and the GitHub Actions, still come through.
 version: 2

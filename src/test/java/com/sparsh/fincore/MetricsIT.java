@@ -7,14 +7,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.sparsh.fincore.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 
 /**
  * Decision 0033: latency, traffic, errors and saturation are measured, the business numbers are counted, and none of it is
  * readable without the ADMIN role (the health check stays public).
  */
-// Spring Boot switches metric export off in tests unless asked, and this class tests the real Prometheus endpoint.
-@AutoConfigureObservability
 class MetricsIT extends AbstractIntegrationTest {
 
     private String adminToken() throws Exception {

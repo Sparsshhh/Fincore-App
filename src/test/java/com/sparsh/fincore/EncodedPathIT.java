@@ -2,7 +2,6 @@ package com.sparsh.fincore;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.sparsh.fincore.support.AbstractIntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -12,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Decision 0040. A path with a percent-encoded character used to reach its controller (Spring decodes before routing)

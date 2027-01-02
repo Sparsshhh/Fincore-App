@@ -1,13 +1,13 @@
 package com.sparsh.fincore.config;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
-import java.io.IOException;
 import java.math.BigDecimal;
-import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 /**
  * Every amount leaves this API as a JSON string, "30.00", never as a number (decision 0031).
@@ -24,8 +24,8 @@ import org.springframework.context.annotation.Configuration;
 class MoneyJsonConfig {
 
     @Bean
-    Jackson2ObjectMapperBuilderCustomizer amountsAsStrings() {
-        return builder -> builder.serializerByType(BigDecimal.class, new PlainStringSerializer());
+    JsonMapperBuilderCustomizer amountsAsStrings() {
+        return builder -> builder.addModule(new SimpleModule().addSerializer(BigDecimal.class, new PlainStringSerializer()));
     }
 
     private static final class PlainStringSerializer extends StdSerializer<BigDecimal> {
@@ -35,8 +35,7 @@ class MoneyJsonConfig {
         }
 
         @Override
-        public void serialize(BigDecimal value, JsonGenerator generator, SerializerProvider provider)
-                throws IOException {
+        public void serialize(BigDecimal value, JsonGenerator generator, SerializationContext context) {
             generator.writeString(value.toPlainString());
         }
     }

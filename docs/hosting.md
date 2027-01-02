@@ -52,7 +52,7 @@ docker-entrypoint.sh mysqld --default-time-zone=+00:00 --character-set-server=ut
 | `FINCORE_JWT_SECRET` | secret | signs the access tokens |
 | `FINCORE_FLYWAY_ENABLED` | `false` | no migration here, so no owner password either (decision 0045) |
 | `FINCORE_DEMO_DEPOSITS_ENABLED` | `true` | demo money; the caps of `application.yml` stay as they are |
-| `SERVER_FORWARD_HEADERS_STRATEGY` | `native` | see "Visitor addresses" |
+| `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY` | `web-server` | see "Visitor addresses" |
 | `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `5` | the database allows 30 connections |
 | `FINCORE_RECONCILIATION_CRON` | `0 0 20 * * *` | the books are checked at 20:00 UTC, before the reset |
 
@@ -62,7 +62,7 @@ Memory limit 768 MB (it used 423 MB after 3,200 requests in a test on a laptop; 
 
 ## Visitor addresses
 
-Sign-in and sign-up are limited per visitor address. Behind a proxy the address is in the `X-Forwarded-For` header, and a visitor can write that header too. With `native`, Tomcat reads it **only** when a private address sent the request, and takes the **last** address in it that is not private, which is the one the proxy added. `ProxyAddressIT` and `UntrustedProxyIT` prove both.
+Sign-in and sign-up are limited per visitor address. Behind a proxy the address is in the `X-Forwarded-For` header, and a visitor can write that header too. With `web-server`, Tomcat reads it **only** when a private address sent the request, and takes the **last** address in it that is not private, which is the one the proxy added. `ProxyAddressIT` and `UntrustedProxyIT` prove both.
 
 What the code cannot prove is the host's part: the proxy must replace or extend that header. One that passed a visitor's header through untouched would let them pick a new address for every request. Check it on the live site before sharing the link, and again if the host changes its network:
 
