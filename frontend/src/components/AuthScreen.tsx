@@ -30,12 +30,12 @@ export function AuthScreen({ onSignedIn, notice }: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    enter(email.trim(), password, registering);
+    void enter(email.trim(), password, registering);
   }
 
   function enterAsGuest() {
     const guest = guestAccount();
-    enter(guest.email, guest.password, true);
+    void enter(guest.email, guest.password, true);
   }
 
   async function enter(address: string, secret: string, isNew: boolean) {
