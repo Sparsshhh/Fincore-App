@@ -10,6 +10,7 @@
 # Deleting a user also signs them out everywhere (refresh_tokens).
 # What is kept: the schema, Flyway's history, and the seeded SYSTEM user and system wallet (deposits and withdrawals
 # need them, all its shards: decision 0034); every shard's balance is put back to 0, so the books balance again.
+# What is added: three people to send demo money to (docker/mysql/reset.sql), so a guest account has someone to pay.
 #
 # It must run as the OWNER account (FINCORE_MIGRATION_USER from .env), because since decision 0031 the application
 # account cannot delete ledger or audit rows on purpose. It only talks to the Compose service "mysql" of this project
@@ -68,18 +69,7 @@ if [ "$MODE" = ask ]; then
   [ "$answer" = reset ] || { echo "Cancelled, nothing changed."; exit 1; }
 fi
 
-# One transaction: either everything below happens or nothing does. Children before parents (foreign keys).
-mysql_owner <<'SQL'
-START TRANSACTION;
-DELETE FROM audit_logs;
-DELETE FROM login_throttle;
-DELETE FROM ledger_entries;
-DELETE FROM transactions;
-DELETE FROM wallets WHERE type <> 'SYSTEM';
-DELETE FROM users   WHERE role <> 'SYSTEM';
-UPDATE wallets SET balance = 0 WHERE type = 'SYSTEM';
-COMMIT;
-SQL
+mysql_owner < docker/mysql/reset.sql   # one transaction
 
 echo "Done. Rows left:"
 mysql_owner -e "$COUNTS_SQL

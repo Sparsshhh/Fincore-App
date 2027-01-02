@@ -13,7 +13,7 @@ docker compose up --build    # MySQL 8.4 and the app; ready in about 15 seconds
 
 **To try the money flow you must switch on demo deposits.** The deposit endpoint creates money out of nothing, so it does not exist unless you ask for it (decision 0031). Put `FINCORE_DEMO_DEPOSITS_ENABLED=true` in `.env` before `docker compose up`. Even then one deposit is limited to ₹10,000 and top-ups to ₹2,00,000 in a calendar month. Separately, a wallet never holds more than ₹2,00,000, however the money arrives (decision 0050). With the default (off) the path answers 404 and is absent from the API documentation.
 
-Then open **http://localhost:8080** for the web app: create an account, add money, send it, and read your history and statement. To call the API directly instead, open **http://localhost:8080/swagger-ui/index.html**, register and log in with the two public endpoints, press **Authorize**, paste the access token, and every other endpoint works. Money movements need an `Idempotency-Key` header (any UUID).
+Then open **http://localhost:8080** for the web app: create an account (or press **Try it as a guest**), add money, send it, and read your history and statement. The three people a guest is offered exist only after `scripts/reset-local-data.sh`, which deletes everything else. To call the API directly instead, open **http://localhost:8080/swagger-ui/index.html**, register and log in with the two public endpoints, press **Authorize**, paste the access token, and every other endpoint works. Money movements need an `Idempotency-Key` header (any UUID).
 
 - Health: `curl localhost:8080/actuator/health`
 - Stop: `docker compose down`. Wipe the data too: `docker compose down -v`.
@@ -52,7 +52,7 @@ For the web app on its own, see [The web app](web-app.md).
 
 `scripts/run-local.sh` starts MySQL in Docker (host port 3307) and the built jar (`npm run build` in `frontend/`, then `mvn package`), with demo deposits on. Then open http://localhost:8080 for the web app, or http://localhost:8080/swagger-ui.html to try the API. It listens on this machine only; set `SERVER_ADDRESS=0.0.0.0` to reach it from another device on a network you trust.
 
-`scripts/reset-local-data.sh` empties the local database and keeps the schema, for a clean slate. It deletes every user, wallet, transaction, ledger entry, audit row and lockout counter, keeps the seeded system user and system wallet, and puts the system wallet's balance back to 0 so the books balance on an empty ledger. It runs as the owner account (the application account cannot delete ledger or audit rows, decision 0031), only against the Compose `mysql` service, and runs as one transaction. Restart the app afterwards to clear its in-memory rate-limit counters.
+`scripts/reset-local-data.sh` empties the local database and keeps the schema, for a clean slate. It deletes every user, wallet, transaction, ledger entry, audit row and lockout counter, keeps the seeded system user and system wallet, and puts the system wallet's balance back to 0 so the books balance on an empty ledger. It also creates three people (`asha`, `kabir` and `meera` at `demo.example`) for a guest account to send money to. It runs as the owner account (the application account cannot delete ledger or audit rows, decision 0031), only against the Compose `mysql` service, and runs as one transaction. Restart the app afterwards to clear its in-memory rate-limit counters.
 
 ```bash
 scripts/reset-local-data.sh --dry-run   # show the row counts, change nothing
@@ -74,6 +74,8 @@ Everything secret or environment-specific comes from environment variables. The 
 | `FINCORE_JWT_SECRET` | Token signing key, at least 32 random bytes (no default) |
 | `FINCORE_DB_URL`, `FINCORE_DB_USER` | Database location and the application's account (defaults for local development) |
 | `FINCORE_MYSQL_PORT` | Host port for MySQL in Docker Compose (default 3306) |
+| `FINCORE_DB_CA` | The database's CA certificate as PEM text, for a connection with `sslMode=VERIFY_CA` ([hosting guide](hosting.md)). Unset locally |
+| `PORT` | The port the app listens on (default 8080) |
 | `FINCORE_RECONCILIATION_CRON` | Schedule of the reconciliation job (default `0 0 2 * * *`, UTC) |
 
 The database, the JVM and the JDBC connection all run in UTC.

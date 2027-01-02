@@ -2,6 +2,7 @@ import { Inbox, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError, type StatementEntry, type Transaction, type Wallet, type WalletSpending, type WalletSummary } from '../../api';
 import { balanceQuip, displayName, limitOf, recentRecipients } from '../../activity';
+import { peopleToPay } from '../../guest';
 import { useCursorList } from '../../hooks';
 import { formatNumber, formatShortDate, minus, shortMoney } from '../../money';
 import { useSession, type Route } from '../../session';
@@ -30,7 +31,7 @@ export function HomePage({ route, wallet, summary, walletError, payee, hidden, o
   /** Goes up each time the user comes back to the window, so the lists are read again together with the balance. */
   visit: number;
 }) {
-  const { authed, version, go, pay } = useSession();
+  const { session, authed, version, go, pay } = useSession();
   const [front, setFront] = useState(0);
   const [selected, setSelected] = useState<Transaction | null>(null);
 
@@ -228,7 +229,7 @@ export function HomePage({ route, wallet, summary, walletError, payee, hidden, o
           wallet={wallet}
           summary={summary}
           payee={payee}
-          people={people}
+          people={peopleToPay(people, session.email)}
           hidden={hidden}
           onClose={(paid) => {
             if (paid) setFront(0); // where the balance and the new payment are

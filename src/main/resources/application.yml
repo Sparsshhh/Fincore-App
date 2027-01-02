@@ -1,4 +1,5 @@
 server:
+  port: ${PORT:8080}                  # many hosts say in PORT where they will send the traffic
   shutdown: graceful                   # finish requests already running before the process stops
 
 spring:

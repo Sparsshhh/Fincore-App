@@ -56,7 +56,7 @@ sequenceDiagram
 
 ## How I know
 
-438 backend tests (335 of them against a real MySQL), 68 web app tests, and 4 that make payments in a real browser. GitHub runs them all on every push.
+446 backend tests (343 of them against a real MySQL), 71 web app tests, and 4 that make payments in a real browser. GitHub runs them all on every push.
 
 | I tried to | What happened |
 |---|---|
@@ -78,6 +78,7 @@ It uses one currency and one database, and deposits are simulated. A stolen acce
 |---|---|
 | [How it works](docs/how-it-works.md) | Architecture, the ledger, locks, the nightly check, project layout |
 | [Running it](docs/running.md) | Docker, local development, starting over, configuration |
+| [Hosting it](docs/hosting.md) | Running it as a public demo: services, settings, checks, cost |
 | [The web app](docs/web-app.md) | More screenshots, commands, how it handles money and sign-in |
 | [API](docs/api.md) | Every endpoint, paging, rate limits |
 | [Testing](docs/testing.md) | What each test proves, what isn't verified, known limits |

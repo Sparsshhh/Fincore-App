@@ -1655,7 +1655,7 @@ button.tx-row:focus-visible {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: var(--s6) var(--s2) var(--s2);
+  padding: calc(var(--s6) + var(--s2)) var(--s2) var(--s2); /* clear of the two look buttons */
 }
 
 .auth-look {

@@ -104,6 +104,7 @@ src/main/resources/db/migration   V1 to V11: the schema, versioned (Hibernate on
 docs/decisions.md                 every design decision, its reason, and the accepted gaps
 docs/capacity.md                  the capacity estimate: requests a second, storage a year, what breaks first
 loadtest/LoadTest.java            the load test
+docs/hosting.md                   running it as a public demo
 scripts/init-env.sh               creates .env with random secrets
 scripts/run-local.sh              starts local MySQL (Docker) and the jar
 scripts/reset-local-data.sh       empties the local database, keeps the schema

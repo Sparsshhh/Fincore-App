@@ -29,11 +29,10 @@ ENV TZ=UTC
 RUN useradd --system --uid 10001 --no-create-home fincore
 WORKDIR /app
 COPY --from=build /build/target/fincore.jar /app/fincore.jar
-COPY docker/healthcheck.sh /app/healthcheck.sh
-RUN chmod 555 /app/healthcheck.sh
+COPY docker/healthcheck.sh docker/start.sh /app/
+RUN chmod 555 /app/healthcheck.sh /app/start.sh
 USER fincore
 EXPOSE 8080
 # Reports healthy only when the service AND its database connection are up.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=40s --retries=5 CMD ["/app/healthcheck.sh"]
-# Size the heap from the container's memory limit; exit cleanly on SIGTERM (graceful shutdown is on).
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-Duser.timezone=UTC", "-jar", "/app/fincore.jar"]
+ENTRYPOINT ["/app/start.sh"]
