@@ -220,7 +220,7 @@ class RawHttpIT extends AbstractIntegrationTest {
     /** Tomcat 11 throws where Tomcat 10 dropped the parameter. It must be a 400, for anyone, and never fill the log. */
     @Test
     void aQueryStringThatCannotBeRead_isA400_andNeverA500() throws Exception {
-        String[] queries = {"?page=%zz", "?page=%", "?%zz=1", "?=1", "?" + "a&".repeat(1100)};
+        String[] queries = {"?page=%zz", "?page=%", "?%zz=1", "?&&==&=", "?=1", "?" + "a&".repeat(1100)};
         for (String query : queries) {
             String reply = request("GET /api/v1/transactions" + query, auth(), "");
             assertThat(status(reply)).as(abbreviate(query)).isEqualTo(400);
